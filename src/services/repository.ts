@@ -15,7 +15,6 @@ import {
 import { SHOWCASE_INVITATIONS } from '../data/showcaseCatalog';
 import { auth, db, handleFirestoreError, OperationType } from '../lib/firebase';
 import type {
-  AdminUserRecord,
   AttendanceStatus,
   GalleryItem,
   Invitation,
@@ -26,7 +25,6 @@ import type {
 } from '../types/invitation';
 
 const INVITATIONS_COL = 'invitations';
-const ADMINS_COL = 'admins';
 const SETTINGS_COL = 'siteSettings';
 const PLATFORM_SETTINGS_ID = 'platform';
 
@@ -170,14 +168,8 @@ async function fetchSubcollections(invitationId: string): Promise<{
 
 export async function checkIsCurrentUserAdmin(): Promise<boolean> {
   const user = auth.currentUser;
-  if (!user) return false;
-  if ((user.email ?? '').toLowerCase() === BOOTSTRAPPED_ADMIN_EMAIL) return true;
-  try {
-    const snap = await getDoc(doc(db, ADMINS_COL, user.uid));
-    return snap.exists() && snap.data()?.role === 'admin';
-  } catch {
-    return false;
-  }
+  if (!user || !user.emailVerified) return false;
+  return (user.email ?? '').toLowerCase() === BOOTSTRAPPED_ADMIN_EMAIL;
 }
 
 export async function fetchPlatformSettings(): Promise<PlatformSettings> {
@@ -238,70 +230,6 @@ export async function savePlatformSettings(
     return { ...clean, updatedAt: new Date().toISOString() };
   } catch (err) {
     handleFirestoreError(err, OperationType.WRITE, docPath);
-  }
-}
-
-export async function listAdminUsers(): Promise<AdminUserRecord[]> {
-  try {
-    const snap = await getDocs(query(collection(db, ADMINS_COL), limit(50)));
-    return snap.docs.map((d) => {
-      const data = d.data() as Record<string, unknown>;
-      return {
-        uid: String(data.uid ?? d.id),
-        email: String(data.email ?? ''),
-        label: data.label ? String(data.label) : undefined,
-        role: 'admin',
-        addedAt: data.addedAt
-          ? toIsoTimestamp(data.addedAt as { toDate?: () => Date } | string | undefined)
-          : undefined,
-      };
-    });
-  } catch (err) {
-    handleFirestoreError(err, OperationType.LIST, ADMINS_COL);
-  }
-}
-
-export async function addAdminUser(input: {
-  uid: string;
-  email: string;
-  label?: string;
-}): Promise<AdminUserRecord> {
-  const uid = input.uid.trim();
-  const email = input.email.trim().toLowerCase();
-  if (!/^[a-zA-Z0-9_-]{2,128}$/.test(uid)) {
-    throw new Error('Firebase UID must be 2–128 alphanumeric, underscore, or hyphen characters.');
-  }
-  if (!email || !email.includes('@')) {
-    throw new Error('Enter a valid email address for this administrator.');
-  }
-
-  const docPath = `${ADMINS_COL}/${uid}`;
-  try {
-    await setDoc(doc(db, ADMINS_COL, uid), {
-      uid,
-      email: email.slice(0, 180),
-      ...(input.label?.trim() ? { label: input.label.trim().slice(0, 120) } : {}),
-      role: 'admin',
-      addedAt: serverTimestamp(),
-    });
-    return {
-      uid,
-      email,
-      label: input.label?.trim() || undefined,
-      role: 'admin',
-      addedAt: new Date().toISOString(),
-    };
-  } catch (err) {
-    handleFirestoreError(err, OperationType.WRITE, docPath);
-  }
-}
-
-export async function removeAdminUser(uid: string): Promise<void> {
-  const docPath = `${ADMINS_COL}/${uid}`;
-  try {
-    await deleteDoc(doc(db, ADMINS_COL, uid));
-  } catch (err) {
-    handleFirestoreError(err, OperationType.DELETE, docPath);
   }
 }
 
@@ -435,6 +363,7 @@ export async function saveInvitationToFirestore(invitation: Invitation): Promise
     rsvpSettings: core.rsvpSettings,
     closing: core.closing,
     music: core.music,
+    hosting: core.hosting,
     guestLinks: core.guestLinks,
   });
 

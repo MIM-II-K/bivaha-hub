@@ -5,6 +5,8 @@ import {
   detectMagicMediaType,
   extractSafeExtension,
   formatFileSize,
+  getInlineAudioMime,
+  isAudioUpload,
   isInlineSafeExtension,
   MAX_FILE_BYTES,
   MAX_IMAGE_BYTES,
@@ -82,16 +84,33 @@ test('detectMagicMediaType recognizes image, video, HEIC, AVIF, and PDF headers'
   assert.equal(detectMagicMediaType(plainText), null);
 });
 
-test('inline safety policy only serves passive raster images and standard video inline', () => {
+test('inline safety policy serves passive images, video, and audio inline only', () => {
   assert.equal(isInlineSafeExtension('jpg'), true);
   assert.equal(isInlineSafeExtension('png'), true);
   assert.equal(isInlineSafeExtension('webp'), true);
   assert.equal(isInlineSafeExtension('mp4'), true);
+  assert.equal(isInlineSafeExtension('mp3'), true);
+  assert.equal(isInlineSafeExtension('wav'), true);
+  assert.equal(isInlineSafeExtension('m4a'), true);
+  assert.equal(isInlineSafeExtension('ogg'), true);
+  assert.equal(isInlineSafeExtension('aac'), true);
+  assert.equal(isInlineSafeExtension('flac'), true);
+  assert.equal(isInlineSafeExtension('weba'), true);
   assert.equal(isInlineSafeExtension('html'), false);
   assert.equal(isInlineSafeExtension('svg'), false);
   assert.equal(isInlineSafeExtension('js'), false);
   assert.equal(isInlineSafeExtension('pdf'), false);
   assert.equal(isInlineSafeExtension('zip'), false);
+
+  assert.equal(getInlineAudioMime('mp3'), 'audio/mpeg');
+  assert.equal(getInlineAudioMime('m4a'), 'audio/mp4');
+  assert.equal(getInlineAudioMime('wav'), 'audio/wav');
+  assert.equal(getInlineAudioMime('pdf'), null);
+
+  assert.equal(isAudioUpload('audio/mpeg', '/uploads/song.bin', 'song.bin'), true);
+  assert.equal(isAudioUpload('application/octet-stream', '/uploads/track.mp3', 'track.mp3'), true);
+  assert.equal(isAudioUpload('application/octet-stream', '/uploads/track.bin', 'wedding.wav'), true);
+  assert.equal(isAudioUpload('image/jpeg', '/uploads/photo.jpg', 'photo.jpg'), false);
 
   assert.equal(classifyMediaType('image/svg+xml', 'icon.svg'), 'file');
   assert.equal(extractSafeExtension('../evil.JPEG'), 'jpg');

@@ -224,7 +224,23 @@ async function uploadToSupabaseStorage(
     });
 
   if (error) {
-    throw new Error(`Supabase Storage upload failed: ${error.message}`);
+    const raw = error.message || 'Unknown storage error';
+    if (/bucket not found/i.test(raw)) {
+      throw new Error(
+        `Supabase bucket "${SUPABASE_BUCKET}" was not found. Run supabase/migrations/0002_storage_media_bucket.sql in Supabase SQL Editor to create it.`,
+      );
+    }
+    if (/row-level security/i.test(raw) || /unauthorized/i.test(raw)) {
+      throw new Error(
+        `Supabase Storage blocked this upload (RLS policy). Run supabase/migrations/0002_storage_media_bucket.sql in Supabase SQL Editor to enable guest-uploads.`,
+      );
+    }
+    if (/maximum allowed size|payload too large|entity too large/i.test(raw)) {
+      throw new Error(
+        `This file exceeds your Supabase Storage bucket size limit. Increase the file size limit for "${SUPABASE_BUCKET}" to 50 MB in Supabase Storage settings.`,
+      );
+    }
+    throw new Error(`Supabase Storage upload failed: ${raw}`);
   }
 
   onProgress?.(90);

@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { Check, Download, FileText, Film, Images, Upload, X } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Check, Download, FileText, Film, Images, Music, Upload, X } from 'lucide-react';
 import {
   createGuestUploadRecord,
   listGuestUploads,
@@ -8,6 +8,7 @@ import {
 import type { ActiveLanguage, GalleryItem, Invitation } from '../../types/invitation';
 import {
   formatFileSize,
+  isAudioUpload,
   isBrowserRenderableImageUrl,
   type GuestUploadItem,
 } from '../../utils/mediaValidation';
@@ -37,53 +38,72 @@ export function GuestUploadModal({
   defaultUploaderName = '',
   activeLanguage,
 }: GuestUploadModalProps) {
-  const [tab, setTab] = useState<'upload' | 'moments'>('upload');
+  const [tab, setTab] = useState<'upload' | 'music' | 'moments'>('upload');
   const [uploaderName, setUploaderName] = useState(defaultUploaderName);
   const [caption, setCaption] = useState('');
+  const [musicTitle, setMusicTitle] = useState('');
+  const [musicArtist, setMusicArtist] = useState(defaultUploaderName);
   const [uploads, setUploads] = useState<GuestUploadItem[]>([]);
   const [loadingList, setLoadingList] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [lastSavedCount, setLastSavedCount] = useState(0);
+  const [lastMusicTitle, setLastMusicTitle] = useState<string | null>(null);
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   useEffect(() => {
     setUploaderName(defaultUploaderName);
+    setMusicArtist(defaultUploaderName);
   }, [defaultUploaderName]);
 
   useEffect(() => {
     if (!open) return;
     setError(null);
     setLastSavedCount(0);
+    setLastMusicTitle(null);
     setLoadingList(true);
     listGuestUploads(invitation.id, false)
       .then(setUploads)
       .catch(() => setUploads([]))
       .finally(() => setLoadingList(false));
+  }, [open, invitation.id]);
 
+  useEffect(() => {
+    if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && lightboxIndex === null) onClose();
+      if (e.key === 'Escape' && lightboxIndex === null) onCloseRef.current();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [open, invitation.id, onClose, lightboxIndex]);
+  }, [open, lightboxIndex]);
 
   if (!open) return null;
 
-  const handleUploaded = async (result: UploadedMediaResult) => {
+  const handleUploaded = async (result: UploadedMediaResult, mode: 'general' | 'music' = 'general') => {
     setError(null);
     try {
+      const isMusic = mode === 'music' || isAudioUpload(result.mimeType, result.url, result.originalName);
+      const cleanName = result.originalName.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ').trim();
       const saved = await createGuestUploadRecord(invitation.id, {
         url: result.url,
         mediaType: result.mediaType,
         mimeType: result.mimeType,
         originalName: result.originalName,
         sizeBytes: result.sizeBytes,
-        uploaderName: uploaderName.trim() || 'Wedding Guest',
-        captionEn: caption.trim(),
+        uploaderName:
+          (mode === 'music' ? musicArtist : uploaderName).trim() || 'Wedding Guest',
+        captionEn:
+          mode === 'music'
+            ? musicTitle.trim() || cleanName || 'Wedding Song'
+            : caption.trim(),
         captionNe: '',
       });
       setUploads((prev) => [saved, ...prev]);
       setLastSavedCount((c) => c + 1);
+      if (isMusic) {
+        setLastMusicTitle(saved.caption.en || cleanName || 'Wedding Song');
+      }
       onUploaded?.(saved);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not save uploaded file.');
@@ -145,7 +165,7 @@ export function GuestUploadModal({
           </div>
 
           {/* Mode Tabs */}
-          <div className="flex items-center gap-2 border-b border-stone-200 bg-stone-50 px-6 py-2.5">
+          <div className="flex flex-wrap items-center gap-2 border-b border-stone-200 bg-stone-50 px-6 py-2.5">
             <button
               type="button"
               onClick={() => setTab('upload')}
@@ -156,7 +176,19 @@ export function GuestUploadModal({
               }`}
             >
               <Upload className="h-3.5 w-3.5" />
-              <span>Upload from Device</span>
+              <span>Upload Media</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setTab('music')}
+              className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition ${
+                tab === 'music'
+                  ? 'bg-stone-900 text-white'
+                  : 'text-stone-600 hover:bg-stone-200/70'
+              }`}
+            >
+              <Music className="h-3.5 w-3.5" />
+              <span>Upload Music</span>
             </button>
             <button
               type="button"
@@ -209,9 +241,9 @@ export function GuestUploadModal({
                   allowVideo
                   allowAnyFile
                   multiple
-                  onUploaded={handleUploaded}
+                  onUploaded={(res) => handleUploaded(res, 'general')}
                   label="Tap to choose any file from your device, or drag & drop here"
-                  hint="Accepts all file formats — photos, videos, PDFs & documents (up to 50 MB)"
+                  hint="Accepts all file formats — photos, videos, audio, PDFs & documents (up to 50 MB)"
                 />
 
                 {error && (
@@ -239,6 +271,76 @@ export function GuestUploadModal({
                   </div>
                 )}
               </div>
+            ) : tab === 'music' ? (
+              <div className="space-y-4">
+                <div className="rounded-lg border border-amber-200 bg-amber-50/70 px-4 py-3 text-xs text-amber-950">
+                  Upload your own wedding song (MP3, M4A, WAV, OGG, AAC, FLAC, or WebM audio up to 50 MB). Once uploaded, press <strong>Play Music</strong> on the invitation page to listen live.
+                </div>
+
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div>
+                    <label htmlFor="guest-music-title" className="block text-xs font-medium text-stone-700">
+                      Song Title (optional)
+                    </label>
+                    <input
+                      id="guest-music-title"
+                      type="text"
+                      value={musicTitle}
+                      onChange={(e) => setMusicTitle(e.target.value)}
+                      placeholder="e.g., Mangal Dhun or First Dance"
+                      className="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 text-sm focus:border-stone-900 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="guest-music-artist" className="block text-xs font-medium text-stone-700">
+                      Artist or Your Name (optional)
+                    </label>
+                    <input
+                      id="guest-music-artist"
+                      type="text"
+                      value={musicArtist}
+                      onChange={(e) => setMusicArtist(e.target.value)}
+                      placeholder="e.g., Aarav & Prisha"
+                      className="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 text-sm focus:border-stone-900 focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                <MediaDropzone
+                  allowVideo={false}
+                  allowAnyFile
+                  acceptOverride="audio/*,.mp3,.m4a,.wav,.ogg,.aac,.flac,.weba"
+                  multiple={false}
+                  onUploaded={(res) => handleUploaded(res, 'music')}
+                  label="Tap to choose your wedding song, or drag & drop an audio file here"
+                  hint="Supports MP3, M4A, WAV, OGG, AAC, FLAC & WebM audio (up to 50 MB)"
+                />
+
+                {error && (
+                  <p role="alert" className="rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-800">
+                    {error}
+                  </p>
+                )}
+
+                {lastMusicTitle && (
+                  <div
+                    role="status"
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs text-emerald-900"
+                  >
+                    <span className="inline-flex items-center gap-1.5 font-medium">
+                      <Check className="h-4 w-4 text-emerald-700" />
+                      &ldquo;{lastMusicTitle}&rdquo; is ready! Tap Play Music on the invitation page to hear your song.
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setTab('moments')}
+                      className="font-semibold underline underline-offset-2"
+                    >
+                      Preview in Shared Moments
+                    </button>
+                  </div>
+                )}
+              </div>
             ) : loadingList ? (
               <div className="py-12 text-center text-xs text-stone-500">
                 Loading shared files &amp; moments...
@@ -258,8 +360,9 @@ export function GuestUploadModal({
                 </button>
               </div>
             ) : (
-              <div className="grid gap-4 sm:grid-cols-2 md:grid-cols-3">
+              <div className="grid gap-4 sm:grid-cols-2">
                 {uploads.map((item) => {
+                  const isAudio = isAudioUpload(item.mimeType, item.url, item.originalName);
                   const isPreviewable =
                     item.mediaType === 'video' ||
                     (item.mediaType === 'image' && isBrowserRenderableImageUrl(item.url));
@@ -267,6 +370,43 @@ export function GuestUploadModal({
                   const downloadHref = item.url.startsWith('/uploads/')
                     ? `${item.url}?download=1`
                     : item.url;
+
+                  if (isAudio) {
+                    return (
+                      <div
+                        key={item.id}
+                        className="flex flex-col justify-between overflow-hidden rounded-lg border border-amber-200 bg-amber-50/40 p-3 text-left"
+                      >
+                        <div className="flex items-start gap-2.5">
+                          <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#7E1D1B] text-white">
+                            <Music className="h-4 w-4" />
+                          </span>
+                          <div className="min-w-0 flex-1">
+                            <p className="truncate text-xs font-semibold text-stone-900">
+                              {item.caption.en || item.originalName || 'Wedding Song'}
+                            </p>
+                            <p className="mt-0.5 truncate text-[11px] text-stone-500">
+                              By {item.uploaderName} · {formatFileSize(item.sizeBytes)}
+                            </p>
+                          </div>
+                        </div>
+                        <audio
+                          controls
+                          preload="metadata"
+                          src={item.url}
+                          aria-label={`Preview ${item.caption.en || item.originalName || 'wedding song'}`}
+                          className="mt-3 w-full h-8"
+                        />
+                        <a
+                          href={downloadHref}
+                          download={item.originalName || true}
+                          className="mt-2 inline-flex items-center gap-1 text-[10px] font-medium text-stone-600 hover:text-stone-900"
+                        >
+                          <Download className="h-3 w-3" /> Download audio
+                        </a>
+                      </div>
+                    );
+                  }
 
                   if (!isPreviewable) {
                     return (

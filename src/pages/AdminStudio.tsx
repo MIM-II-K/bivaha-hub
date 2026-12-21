@@ -10,6 +10,7 @@ import {
   ExternalLink,
   Images,
   LogOut,
+  Music,
   Plus,
   QrCode,
   RefreshCw,
@@ -22,7 +23,7 @@ import {
 import { SHOWCASE_INVITATIONS, THEME_DESCRIPTORS } from '../data/showcaseCatalog';
 import { auth, signInAdminWithGoogle, signOutAdmin } from '../lib/firebase';
 import {
-  addAdminUser,
+  BOOTSTRAPPED_ADMIN_EMAIL,
   checkIsCurrentUserAdmin,
   createAdminRsvp,
   DEFAULT_PLATFORM_SETTINGS,
@@ -30,10 +31,8 @@ import {
   deleteRsvpFromFirestore,
   fetchPlatformSettings,
   listAdminInvitations,
-  listAdminUsers,
   listAllRsvpsForAdmin,
   listRsvpsForInvitation,
-  removeAdminUser,
   saveInvitationToFirestore,
   savePlatformSettings,
   syncShowcaseDemosToFirestore,
@@ -47,16 +46,17 @@ import { AllRsvpsPanel, type MasterRsvpRow } from '../components/admin/AllRsvpsP
 import { StoryTabPanel } from '../components/admin/StoryTabPanel';
 import { VenueSettingsTabPanel } from '../components/admin/VenueSettingsTabPanel';
 import { GuestUploadsManager } from '../components/admin/GuestUploadsManager';
+import { SiteAudioManager } from '../components/admin/SiteAudioManager';
 import { SiteImagesManager } from '../components/admin/SiteImagesManager';
 import {
   createGuestUploadRecord,
   ensureCompactImageUrl,
   uploadMediaFile,
 } from '../services/mediaUpload';
+import { applyDefaultReset, resolveHostingStatus } from '../utils/hostingExpiry';
 import { getThemeComponent } from '../themes/registry';
 import type {
   ActiveLanguage,
-  AdminUserRecord,
   AttendanceStatus,
   GalleryItem,
   GuestLinkEntry,
@@ -74,7 +74,7 @@ interface AdminStudioProps {
   onNavigate: (path: string) => void;
 }
 
-type StudioSection = 'invitations' | 'images' | 'all-rsvps' | 'platform';
+type StudioSection = 'invitations' | 'images' | 'audio' | 'all-rsvps' | 'platform';
 type EditorTab = 'content' | 'story' | 'events' | 'gallery' | 'venue' | 'share' | 'rsvps' | 'preview';
 
 const NEPALI_EVENT_PRESETS: Array<{ titleEn: string; titleNe: string; dressCode: string }> = [
@@ -148,7 +148,7 @@ export function AdminStudio({ onNavigate }: AdminStudioProps) {
   const [studioSection, setStudioSection] = useState<StudioSection>(() => {
     if (typeof window === 'undefined') return 'invitations';
     const tab = new URLSearchParams(window.location.search).get('tab');
-    if (tab === 'images' || tab === 'all-rsvps' || tab === 'platform') return tab;
+    if (tab === 'images' || tab === 'audio' || tab === 'all-rsvps' || tab === 'platform') return tab;
     return 'invitations';
   });
   const [invitations, setInvitations] = useState<Invitation[]>([]);
@@ -172,7 +172,6 @@ export function AdminStudio({ onNavigate }: AdminStudioProps) {
 
   const [platformSettings, setPlatformSettings] = useState<PlatformSettings>(DEFAULT_PLATFORM_SETTINGS);
   const [savingSettings, setSavingSettings] = useState(false);
-  const [adminUsers, setAdminUsers] = useState<AdminUserRecord[]>([]);
 
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -200,22 +199,23 @@ export function AdminStudio({ onNavigate }: AdminStudioProps) {
     setLoading(true);
     setErrorMsg(null);
     try {
-      const [adminFlag, list, settings] = await Promise.all([
-        checkIsCurrentUserAdmin(),
+      const adminFlag = await checkIsCurrentUserAdmin();
+      setIsAdmin(adminFlag);
+      if (!adminFlag) {
+        setInvitations([]);
+        setDraft(null);
+        setSelectedId(null);
+        return;
+      }
+      const [list, settings] = await Promise.all([
         listAdminInvitations(),
         fetchPlatformSettings(),
       ]);
-      setIsAdmin(adminFlag);
       setInvitations(list);
       setPlatformSettings(settings);
       if (list.length > 0 && !selectedId) {
         setSelectedId(list[0].id);
         setDraft(structuredClone(list[0]));
-      }
-      if (adminFlag) {
-        listAdminUsers()
-          .then(setAdminUsers)
-          .catch(() => setAdminUsers([]));
       }
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Failed to load workspace.');
@@ -227,6 +227,8 @@ export function AdminStudio({ onNavigate }: AdminStudioProps) {
   useEffect(() => {
     if (authReady && user) {
       loadWorkspace();
+    } else if (authReady && !user) {
+      setIsAdmin(false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [authReady, user]);
@@ -459,28 +461,6 @@ export function AdminStudio({ onNavigate }: AdminStudioProps) {
       setErrorMsg(err instanceof Error ? err.message : 'Could not save platform settings.');
     } finally {
       setSavingSettings(false);
-    }
-  };
-
-  const handleAddAdmin = async (input: { uid: string; email: string; label?: string }) => {
-    setErrorMsg(null);
-    try {
-      const added = await addAdminUser(input);
-      setAdminUsers((prev) => [...prev.filter((a) => a.uid !== added.uid), added]);
-      setNotice(`Granted admin access to ${added.email}.`);
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Failed to add admin.');
-    }
-  };
-
-  const handleRemoveAdmin = async (uid: string) => {
-    setErrorMsg(null);
-    try {
-      await removeAdminUser(uid);
-      setAdminUsers((prev) => prev.filter((a) => a.uid !== uid));
-      setNotice('Admin access removed.');
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Failed to remove admin.');
     }
   };
 
@@ -749,6 +729,39 @@ export function AdminStudio({ onNavigate }: AdminStudioProps) {
     );
   }
 
+  const isAuthorizedAdmin =
+    Boolean(user.emailVerified) && (user.email ?? '').toLowerCase() === BOOTSTRAPPED_ADMIN_EMAIL;
+
+  if (!isAuthorizedAdmin) {
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center bg-[#FAF8F4] px-6 text-stone-900">
+        <div className="w-full max-w-md rounded-xl border border-stone-200 bg-white p-8 shadow-sm">
+          <h1 className="font-cormorant text-3xl font-semibold">Access Restricted</h1>
+          <p className="mt-2 text-sm leading-relaxed text-stone-600">
+            This account (<span className="font-medium text-stone-900">{user.email}</span>) is not
+            authorized to access the studio. Please sign out and sign in with the authorized owner account.
+          </p>
+          <div className="mt-6 flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              onClick={signOutAdmin}
+              className="rounded-lg bg-[#7E1D1B] px-5 py-2.5 text-xs font-semibold tracking-wider uppercase text-white hover:bg-[#641513]"
+            >
+              Sign Out
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigate('/')}
+              className="rounded-lg border border-stone-300 px-4 py-2.5 text-xs font-medium text-stone-700 hover:bg-stone-50"
+            >
+              Back to Site
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   const filteredInvitations = invitations.filter((inv) => {
     if (invStatusFilter !== 'all' && inv.status !== invStatusFilter) return false;
     if (invSearch.trim()) {
@@ -818,6 +831,16 @@ export function AdminStudio({ onNavigate }: AdminStudioProps) {
               >
                 <Images className="h-3 w-3" />
                 <span>Page Images</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setStudioSection('audio')}
+                className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium transition ${
+                  studioSection === 'audio' ? 'bg-white text-stone-900 shadow-xs' : 'text-stone-600 hover:text-stone-900'
+                }`}
+              >
+                <Music className="h-3 w-3" />
+                <span>Audio &amp; Music</span>
               </button>
               <button
                 type="button"
@@ -900,16 +923,33 @@ export function AdminStudio({ onNavigate }: AdminStudioProps) {
             onSaveSettings={handleSavePlatformSettings}
             savingSettings={savingSettings}
             invitations={invitations}
-            admins={adminUsers}
-            currentUserUid={user.uid}
             currentUserEmail={user.email}
-            onAddAdmin={handleAddAdmin}
-            onRemoveAdmin={handleRemoveAdmin}
           />
         )}
 
         {studioSection === 'images' && (
           <SiteImagesManager
+            invitations={invitations}
+            currentUserUid={user.uid}
+            onInvitationSaved={(saved) => {
+              setInvitations((prev) => {
+                const exists = prev.some((i) => i.id === saved.id || i.slug === saved.slug);
+                return exists
+                  ? prev.map((i) => (i.id === saved.id || i.slug === saved.slug ? saved : i))
+                  : [saved, ...prev];
+              });
+              if (draft && (draft.id === saved.id || draft.slug === saved.slug)) {
+                setDraft(saved);
+              }
+            }}
+            onOpenPage={(slug) => onNavigate(`/i/${slug}`)}
+            onNotify={(msg) => setNotice(msg)}
+            onError={(msg) => setErrorMsg(msg)}
+          />
+        )}
+
+        {studioSection === 'audio' && (
+          <SiteAudioManager
             invitations={invitations}
             currentUserUid={user.uid}
             onInvitationSaved={(saved) => {
@@ -1017,7 +1057,9 @@ export function AdminStudio({ onNavigate }: AdminStudioProps) {
                   </div>
                 ) : (
                   <div className="mt-3 space-y-2">
-                    {filteredInvitations.map((inv) => (
+                    {filteredInvitations.map((inv) => {
+                      const invHosting = resolveHostingStatus(inv);
+                      return (
                       <div
                         key={inv.id}
                         className={`rounded-lg border p-3 transition-colors ${
@@ -1038,6 +1080,23 @@ export function AdminStudio({ onNavigate }: AdminStudioProps) {
                             <span className="truncate">/{inv.slug}</span>
                             <span className="capitalize font-medium shrink-0 ml-2">{inv.status}</span>
                           </div>
+                          {invHosting.isManaged && (
+                            <div className="mt-1">
+                              <span
+                                className={`inline-block rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${
+                                  invHosting.isExpired
+                                    ? 'bg-rose-100 text-rose-800'
+                                    : invHosting.daysRemaining <= 7
+                                      ? 'bg-amber-100 text-amber-900'
+                                      : 'bg-emerald-50 text-emerald-800'
+                                }`}
+                              >
+                                {invHosting.isExpired
+                                  ? 'Expired · Defaults'
+                                  : `${invHosting.daysRemaining}d left`}
+                              </span>
+                            </div>
+                          )}
                         </button>
                         <div className="mt-2 flex items-center justify-end gap-1.5 border-t border-stone-200/70 pt-2">
                           <button
@@ -1060,7 +1119,8 @@ export function AdminStudio({ onNavigate }: AdminStudioProps) {
                           </button>
                         </div>
                       </div>
-                    ))}
+                      );
+                    })}
                     <button
                       type="button"
                       onClick={handleSyncShowcase}
@@ -1872,6 +1932,38 @@ export function AdminStudio({ onNavigate }: AdminStudioProps) {
 
                       <GuestUploadsManager
                         invitationId={draft.id}
+                        onSetAsMusic={async (guestItem) => {
+                          setErrorMsg(null);
+                          try {
+                            const cleanName = (guestItem.originalName || '')
+                              .replace(/\.[^.]+$/, '')
+                              .replace(/[-_]+/g, ' ')
+                              .trim();
+                            const next: Invitation = {
+                              ...draft,
+                              music: {
+                                enabled: true,
+                                mode: 'external-url',
+                                audioUrl: guestItem.url,
+                                title:
+                                  guestItem.caption.en.trim() ||
+                                  cleanName ||
+                                  draft.music.title ||
+                                  'Wedding Song',
+                                artist: guestItem.uploaderName.trim() || draft.music.artist || 'Shared Track',
+                              },
+                              updatedAt: new Date().toISOString(),
+                            };
+                            await saveInvitationToFirestore(next);
+                            setDraft(next);
+                            setInvitations((prev) =>
+                              prev.map((i) => (i.id === next.id ? next : i)),
+                            );
+                            setNotice(`Set "${next.music.title}" as the live page music.`);
+                          } catch (err) {
+                            setErrorMsg(err instanceof Error ? err.message : 'Could not update page music.');
+                          }
+                        }}
                         onSetAsHero={async (guestItem) => {
                           setErrorMsg(null);
                           try {
@@ -1942,7 +2034,24 @@ export function AdminStudio({ onNavigate }: AdminStudioProps) {
 
                   {/* Tab 5: Venue, Music, Closing & RSVP Settings */}
                   {activeTab === 'venue' && (
-                    <VenueSettingsTabPanel draft={draft} onChange={setDraft} />
+                    <VenueSettingsTabPanel
+                      draft={draft}
+                      onChange={setDraft}
+                      onResetToDefaults={async () => {
+                        setErrorMsg(null);
+                        try {
+                          const resetInv = applyDefaultReset(draft, SHOWCASE_INVITATIONS);
+                          await saveInvitationToFirestore(resetInv);
+                          setDraft(resetInv);
+                          setInvitations((prev) =>
+                            prev.map((i) => (i.id === resetInv.id ? resetInv : i)),
+                          );
+                          setNotice('Invitation reset to its default template values.');
+                        } catch (err) {
+                          setErrorMsg(err instanceof Error ? err.message : 'Reset failed.');
+                        }
+                      }}
+                    />
                   )}
 
                   {/* Tab 6: Share, QR Code & Guest Links */}
@@ -2140,8 +2249,47 @@ export function AdminStudio({ onNavigate }: AdminStudioProps) {
                                   <td className="px-4 py-3 text-stone-600">
                                     {r.email || r.phone || '—'}
                                   </td>
-                                  <td className="px-4 py-3 text-stone-600 max-w-xs truncate">
-                                    {[r.mealPreference, r.message].filter(Boolean).join(' · ') || '—'}
+                                  <td className="px-4 py-3 text-stone-600 max-w-xs">
+                                    <div className="flex flex-col gap-1">
+                                      <input
+                                        aria-label={`Meal preference for ${r.guestName}`}
+                                        value={r.mealPreference}
+                                        onChange={(e) => {
+                                          const mealPreference = e.target.value;
+                                          setRsvps((prev) =>
+                                            prev.map((item) =>
+                                              item.id === r.id ? { ...item, mealPreference } : item,
+                                            ),
+                                          );
+                                        }}
+                                        onBlur={() =>
+                                          updateRsvpInFirestore(draft.id, r.id, {
+                                            mealPreference: r.mealPreference,
+                                          })
+                                        }
+                                        placeholder="Meal"
+                                        className="rounded border border-stone-200 px-2 py-0.5 text-[11px]"
+                                      />
+                                      <input
+                                        aria-label={`Note for ${r.guestName}`}
+                                        value={r.message}
+                                        onChange={(e) => {
+                                          const message = e.target.value;
+                                          setRsvps((prev) =>
+                                            prev.map((item) =>
+                                              item.id === r.id ? { ...item, message } : item,
+                                            ),
+                                          );
+                                        }}
+                                        onBlur={() =>
+                                          updateRsvpInFirestore(draft.id, r.id, {
+                                            message: r.message,
+                                          })
+                                        }
+                                        placeholder="Note"
+                                        className="rounded border border-stone-200 px-2 py-0.5 text-[11px]"
+                                      />
+                                    </div>
                                   </td>
                                   <td className="px-4 py-3 text-right">
                                     <button

@@ -5,6 +5,7 @@ import { ImageWithFallback } from '../components/shared/ImageWithFallback';
 import { ShareAndQrModal } from '../components/shared/ShareAndQrModal';
 import { DEFAULT_PLATFORM_SETTINGS, listPublishedInvitations } from '../services/repository';
 import type { Invitation, PlatformSettings } from '../types/invitation';
+import { resolveEffectiveInvitation } from '../utils/hostingExpiry';
 
 interface PlatformHomeProps {
   onNavigate: (path: string) => void;
@@ -21,7 +22,11 @@ export function PlatformHome({ onNavigate }: PlatformHomeProps) {
       .then((res) => {
         if (!active) return;
         setSettings(res.settings);
-        setInvitations(res.invitations);
+        setInvitations(
+          res.invitations.map(
+            (inv) => resolveEffectiveInvitation(inv, SHOWCASE_INVITATIONS).invitation,
+          ),
+        );
         if (res.settings.brandName) {
           document.title = `${res.settings.brandName} — Wedding Invitation Platform`;
         }
@@ -97,19 +102,12 @@ export function PlatformHome({ onNavigate }: PlatformHomeProps) {
                 type="button"
                 onClick={() => setQrInvitation(featuredInvitation)}
                 aria-label="Open QR code and share link"
-                className="inline-flex items-center gap-1.5 rounded-lg border border-stone-300 bg-white px-3 py-2 text-xs font-medium text-stone-800 hover:bg-stone-50 whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-stone-300 bg-white px-3.5 py-2 text-xs font-medium text-stone-800 hover:bg-stone-50 whitespace-nowrap shrink-0"
               >
                 <QrCode className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">QR Code</span>
+                <span>Share &amp; QR</span>
               </button>
             )}
-            <button
-              type="button"
-              onClick={() => onNavigate('/admin')}
-              className="rounded-lg bg-[#7E1D1B] px-4 py-2 text-xs font-semibold tracking-wide text-white transition-colors hover:bg-[#641513] whitespace-nowrap shrink-0"
-            >
-              Admin Studio
-            </button>
           </div>
         </div>
       </header>
@@ -141,13 +139,12 @@ export function PlatformHome({ onNavigate }: PlatformHomeProps) {
                       <ArrowRight className="h-4 w-4" />
                     </button>
                   )}
-                  <button
-                    type="button"
-                    onClick={() => onNavigate('/admin')}
+                  <a
+                    href="#themes"
                     className="inline-flex items-center gap-2 rounded-lg border border-stone-300 bg-white px-5 py-3 text-xs font-semibold tracking-wider uppercase text-stone-800 transition-colors hover:bg-stone-50 whitespace-nowrap"
                   >
-                    <span>Open Admin Studio</span>
-                  </button>
+                    <span>Browse All Themes</span>
+                  </a>
                 </div>
               </div>
 
@@ -288,15 +285,8 @@ export function PlatformHome({ onNavigate }: PlatformHomeProps) {
           {visibleInvitations.length === 0 ? (
             <div className="mt-10 rounded-xl border border-dashed border-stone-300 bg-white p-10 text-center">
               <p className="text-sm text-stone-600">
-                No public invitations are currently published. Sign in to Admin Studio to publish one.
+                No public invitations are currently published. Please check back soon.
               </p>
-              <button
-                type="button"
-                onClick={() => onNavigate('/admin')}
-                className="mt-4 rounded-lg bg-[#7E1D1B] px-5 py-2.5 text-xs font-semibold text-white hover:bg-[#641513]"
-              >
-                Open Admin Studio
-              </button>
             </div>
           ) : (
             <div className="mt-10 grid gap-6 md:grid-cols-2 lg:grid-cols-4">
@@ -380,7 +370,7 @@ export function PlatformHome({ onNavigate }: PlatformHomeProps) {
                 {
                   icon: ShieldCheck,
                   title: 'Zero-Leak RSVP Security',
-                  desc: 'Public guests submit validated RSVPs without ever reading other guest responses. CSV export stays admin-only.',
+                  desc: 'Guests submit validated RSVPs privately without ever seeing other guest responses.',
                 },
                 {
                   icon: QrCode,
@@ -389,8 +379,8 @@ export function PlatformHome({ onNavigate }: PlatformHomeProps) {
                 },
                 {
                   icon: Sparkles,
-                  title: 'Full Admin Control',
-                  desc: 'Manage every theme, story chapter, event, gallery item, RSVP, guest link, co-admin, and global homepage setting.',
+                  title: 'Photos, Videos & Stories',
+                  desc: 'Share couple stories, multi-day ceremonies, live countdowns, and responsive photo & video galleries.',
                 },
               ].map((feat) => {
                 const Icon = feat.icon;
@@ -408,16 +398,15 @@ export function PlatformHome({ onNavigate }: PlatformHomeProps) {
               <div className="flex items-center gap-3">
                 <Check className="h-5 w-5 text-emerald-700 shrink-0" />
                 <p className="text-sm text-stone-700">
-                  Ready to manage every invitation, guest QR code, RSVP, and platform setting?
+                  Explore every wedding theme or share a personalized invitation link and QR code.
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => onNavigate('/admin')}
+              <a
+                href="#themes"
                 className="rounded-lg bg-[#1C1917] px-5 py-2.5 text-xs font-semibold text-white hover:bg-stone-800 whitespace-nowrap"
               >
-                Launch Admin Studio
-              </button>
+                View All Themes
+              </a>
             </div>
           </div>
         </section>

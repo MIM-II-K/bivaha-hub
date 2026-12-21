@@ -26,6 +26,7 @@ interface MediaDropzoneProps {
   onUploaded: (result: UploadedMediaResult) => Promise<void> | void;
   allowVideo?: boolean;
   allowAnyFile?: boolean;
+  acceptOverride?: string;
   multiple?: boolean;
   compact?: boolean;
   label?: string;
@@ -37,6 +38,7 @@ export function MediaDropzone({
   onUploaded,
   allowVideo = true,
   allowAnyFile = true,
+  acceptOverride,
   multiple = true,
   compact = false,
   label,
@@ -47,12 +49,16 @@ export function MediaDropzone({
   const [dragging, setDragging] = useState(false);
   const [queue, setQueue] = useState<UploadQueueItem[]>([]);
 
-  // Omit the accept attribute when allowAnyFile is enabled so every OS file picker shows All Files.
-  const accept = allowAnyFile
-    ? undefined
-    : allowVideo
-      ? 'image/*,video/*'
-      : 'image/*';
+  // Omit the accept attribute when allowAnyFile is enabled so every OS file picker shows All Files,
+  // unless an explicit acceptOverride (e.g., audio/*) is supplied.
+  const accept =
+    acceptOverride !== undefined
+      ? acceptOverride
+      : allowAnyFile
+        ? undefined
+        : allowVideo
+          ? 'image/*,video/*'
+          : 'image/*';
 
   const processFiles = async (fileList: FileList | File[]) => {
     const files = Array.from(fileList);

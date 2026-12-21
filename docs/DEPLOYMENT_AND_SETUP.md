@@ -29,8 +29,8 @@ See `.env.example`:
 ## 4. Deployment (Vercel)
 - `vercel.json` configures SPA rewrites for `/i/:slug` and `/admin`.
 - Build command: `npm run build` -> output directory `dist`.
-- **File Uploads on Vercel**: Vercel serves the app as a static SPA without Express (`server.ts`). To support durable uploads for **all file types up to 50 MB** (videos, PDFs, HEIC, documents, high-res photos) on Vercel:
-  1. Run `supabase/migrations/0001_wedding_platform.sql` in your Supabase SQL Editor (creates the public `invitation-media` bucket and policies).
+- **File Uploads on Vercel**: Vercel serves the app as a static SPA without Express (`server.ts`). To support durable uploads for **all file types up to 50 MB** (videos like 4K MP4s, PDFs, HEIC, documents, high-res photos) on Vercel:
+  1. Run `supabase/migrations/0002_storage_media_bucket.sql` (or the full `0001_wedding_platform.sql`) in your Supabase SQL Editor (creates the public `invitation-media` bucket with a 50 MB file size limit and guest upload policies).
   2. Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` (and optionally `VITE_SUPABASE_STORAGE_BUCKET=invitation-media`) in Vercel **Project Settings → Environment Variables**, then redeploy.
 - Without Supabase configured on a static host, compressed photos (up to ~350 KB) automatically save directly to Firestore so image uploads still work immediately.
 

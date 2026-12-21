@@ -9,6 +9,7 @@ import {
   classifyMediaType,
   detectMagicMediaType,
   extractSafeExtension,
+  getInlineAudioMime,
   isInlineSafeExtension,
   MAX_FILE_BYTES,
   normalizeMimeType,
@@ -75,25 +76,6 @@ async function verifyAdminBearer(
 
     if (user.email.toLowerCase() === 'maeyrung@gmail.com') {
       return { uid: user.localId, email: user.email };
-    }
-
-    // Check /admins/{uid} in Firestore via REST API using the caller's ID token
-    if (firebaseProjectId) {
-      const dbId = encodeURIComponent(firebaseDatabaseId);
-      const adminDocUrl = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
-        firebaseProjectId,
-      )}/databases/${dbId}/documents/admins/${encodeURIComponent(user.localId)}`;
-      const adminResp = await fetch(adminDocUrl, {
-        headers: { Authorization: `Bearer ${idToken}` },
-      });
-      if (adminResp.ok) {
-        const docBody = (await adminResp.json()) as {
-          fields?: { role?: { stringValue?: string } };
-        };
-        if (docBody.fields?.role?.stringValue === 'admin') {
-          return { uid: user.localId, email: user.email };
-        }
-      }
     }
     return null;
   } catch {
@@ -205,6 +187,11 @@ async function startServer() {
         const safeDownloadName = path.basename(reqPath).replace(/[^a-zA-Z0-9._-]/g, '_') || 'download';
         res.setHeader('Content-Disposition', `attachment; filename="${safeDownloadName}"`);
         res.setHeader('Content-Type', 'application/octet-stream');
+      } else {
+        const inlineAudioMime = getInlineAudioMime(ext);
+        if (inlineAudioMime) {
+          res.setHeader('Content-Type', inlineAudioMime);
+        }
       }
       next();
     },
@@ -319,6 +306,19 @@ async function startServer() {
         }
         if (detected?.ext === 'tiff' && safeExtFromName === 'tif') {
           finalExt = 'tif';
+        }
+        // Preserve audio container extensions so uploaded wedding music stays playable as audio
+        if (detected?.ext === 'mp4' && safeExtFromName === 'm4a') {
+          finalExt = 'm4a';
+          finalMediaType = 'file';
+        }
+        if (detected?.ext === 'ogv' && (safeExtFromName === 'ogg' || safeExtFromName === 'opus')) {
+          finalExt = safeExtFromName;
+          finalMediaType = 'file';
+        }
+        if (detected?.ext === 'webm' && safeExtFromName === 'weba') {
+          finalExt = 'weba';
+          finalMediaType = 'file';
         }
 
         const finalName = `${id}.${finalExt}`;

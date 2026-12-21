@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Volume2, VolumeX } from 'lucide-react';
+import { useInvitationPlayback } from '../../context/InvitationPlaybackContext';
 import type { Invitation } from '../../types/invitation';
 
 interface AmbientMusicControllerProps {
@@ -11,26 +12,28 @@ export function AmbientMusicController({
   music,
   variant = 'light',
 }: AmbientMusicControllerProps) {
+  const playback = useInvitationPlayback();
   const [playing, setPlaying] = useState(false);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const ctxRef = useRef<AudioContext | null>(null);
   const timerRef = useRef<number | null>(null);
+  const audioUrlRef = useRef<string | undefined>(undefined);
 
-  useEffect(() => {
-    return () => {
-      if (timerRef.current) window.clearInterval(timerRef.current);
-      if (ctxRef.current) {
-        ctxRef.current.close().catch(() => {});
-      }
-      if (audioRef.current) {
-        audioRef.current.pause();
-      }
-    };
-  }, []);
+  const setMusicPlaying = playback?.setMusicPlaying;
+  const setAudioDurationSec = playback?.setAudioDurationSec;
+  const setAutoScrolling = playback?.setAutoScrolling;
+  const registerMusicStarter = playback?.registerMusicStarter;
+  const registerMusicStopper = playback?.registerMusicStopper;
 
-  if (!music.enabled) return null;
+  const updatePlayingState = useCallback(
+    (next: boolean) => {
+      setPlaying(next);
+      setMusicPlaying?.(next);
+    },
+    [setMusicPlaying],
+  );
 
-  const stopPlayback = () => {
+  const stopPlayback = useCallback(() => {
     if (timerRef.current) {
       window.clearInterval(timerRef.current);
       timerRef.current = null;
@@ -41,11 +44,13 @@ export function AmbientMusicController({
     if (ctxRef.current && ctxRef.current.state === 'running') {
       ctxRef.current.suspend().catch(() => {});
     }
-    setPlaying(false);
-  };
+    updatePlayingState(false);
+  }, [updatePlayingState]);
 
-  const startSynthesizedChime = async () => {
-    const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+  const startSynthesizedChime = useCallback(async () => {
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
     if (!AudioCtx) return;
 
     if (!ctxRef.current) {
@@ -54,6 +59,12 @@ export function AmbientMusicController({
     const ctx = ctxRef.current;
     if (ctx.state === 'suspended') {
       await ctx.resume();
+    }
+
+    // Clear any existing interval before starting a fresh loop
+    if (timerRef.current) {
+      window.clearInterval(timerRef.current);
+      timerRef.current = null;
     }
 
     // Gentle Raag Yaman pentatonic chime progression (C4, E4, F#4, G4, B4, D5)
@@ -77,25 +88,40 @@ export function AmbientMusicController({
       step += 1;
     };
 
+    setAudioDurationSec?.(null);
     triggerNote();
     timerRef.current = window.setInterval(triggerNote, 2800);
-    setPlaying(true);
-  };
+    updatePlayingState(true);
+  }, [setAudioDurationSec, updatePlayingState]);
 
-  const togglePlay = async () => {
-    if (playing) {
-      stopPlayback();
-      return;
-    }
+  const startPlayback = useCallback(async () => {
+    if (!music.enabled) return;
 
     if (music.mode === 'external-url' && music.audioUrl) {
-      if (!audioRef.current) {
-        audioRef.current = new Audio(music.audioUrl);
-        audioRef.current.loop = true;
+      if (!audioRef.current || audioUrlRef.current !== music.audioUrl) {
+        if (audioRef.current) {
+          audioRef.current.pause();
+          audioRef.current.src = '';
+        }
+        const nextAudio = new Audio(music.audioUrl);
+        nextAudio.loop = true;
+        nextAudio.addEventListener('loadedmetadata', () => {
+          if (Number.isFinite(nextAudio.duration) && nextAudio.duration > 0) {
+            setAudioDurationSec?.(nextAudio.duration);
+          }
+        });
+        audioRef.current = nextAudio;
+        audioUrlRef.current = music.audioUrl;
+      }
+      if (
+        Number.isFinite(audioRef.current.duration) &&
+        audioRef.current.duration > 0
+      ) {
+        setAudioDurationSec?.(audioRef.current.duration);
       }
       try {
         await audioRef.current.play();
-        setPlaying(true);
+        updatePlayingState(true);
       } catch {
         await startSynthesizedChime();
       }
@@ -103,6 +129,81 @@ export function AmbientMusicController({
     }
 
     await startSynthesizedChime();
+  }, [music.enabled, music.mode, music.audioUrl, setAudioDurationSec, startSynthesizedChime, updatePlayingState]);
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current) window.clearInterval(timerRef.current);
+      if (ctxRef.current) {
+        ctxRef.current.close().catch(() => {});
+      }
+      if (audioRef.current) {
+        audioRef.current.pause();
+        audioRef.current.src = '';
+      }
+      setMusicPlaying?.(false);
+      setAudioDurationSec?.(null);
+    };
+  }, [setMusicPlaying, setAudioDurationSec]);
+
+  useEffect(() => {
+    if (!registerMusicStarter || !registerMusicStopper) return;
+    registerMusicStarter(startPlayback);
+    registerMusicStopper(stopPlayback);
+    return () => {
+      registerMusicStarter(null);
+      registerMusicStopper(null);
+    };
+  }, [registerMusicStarter, registerMusicStopper, startPlayback, stopPlayback]);
+
+  useEffect(() => {
+    // Stop and reset audio instance whenever the live track URL or mode changes
+    if (audioUrlRef.current !== music.audioUrl || music.mode !== 'external-url') {
+      if (timerRef.current) {
+        window.clearInterval(timerRef.current);
+        timerRef.current = null;
+      }
+      if (audioRef.current) {
+        audioRef.current.pause();
+        audioRef.current.src = '';
+        audioRef.current = null;
+      }
+      if (ctxRef.current && ctxRef.current.state === 'running') {
+        ctxRef.current.suspend().catch(() => {});
+      }
+      audioUrlRef.current = music.audioUrl;
+      setAudioDurationSec?.(null);
+      updatePlayingState(false);
+    }
+  }, [music.audioUrl, music.mode, setAudioDurationSec, updatePlayingState]);
+
+  if (!music.enabled) return null;
+
+  const togglePlay = async () => {
+    if (playing) {
+      stopPlayback();
+      // Stopping music from the header also stops auto-scroll together
+      setAutoScrolling?.(false);
+      return;
+    }
+
+    await startPlayback();
+
+    // Starting music automatically starts gentle downward auto-scroll
+    // unless the visitor prefers reduced motion.
+    const prefersReducedMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (!prefersReducedMotion) {
+      const maxScrollY = Math.max(
+        0,
+        document.documentElement.scrollHeight - window.innerHeight,
+      );
+      if (window.scrollY >= maxScrollY - 4) {
+        window.scrollTo({ top: 0, behavior: 'auto' });
+      }
+      setAutoScrolling?.(true);
+    }
   };
 
   const styleClasses =

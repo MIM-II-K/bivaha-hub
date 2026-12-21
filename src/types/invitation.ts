@@ -52,6 +52,14 @@ export interface GuestLinkEntry {
   maxGuests: number;
 }
 
+export interface HostingConfig {
+  hostedAtIso?: string;
+  durationDays?: number;
+  expiresAtIso?: string;
+  autoResetEnabled?: boolean;
+  lastResetAtIso?: string;
+}
+
 export interface Invitation {
   id: string;
   slug: string;
@@ -108,6 +116,7 @@ export interface Invitation {
     mode: 'synthesized-chime' | 'external-url';
     audioUrl?: string;
   };
+  hosting?: HostingConfig;
   guestLinks: GuestLinkEntry[];
   events: WeddingEvent[];
   gallery: GalleryItem[];

@@ -1,14 +1,63 @@
 import { useState } from 'react';
-import { Plus, X } from 'lucide-react';
+import { CalendarClock, Loader2, Music, Plus, RotateCcw, Upload, X } from 'lucide-react';
+import { uploadMediaFile } from '../../services/mediaUpload';
 import type { Invitation } from '../../types/invitation';
+import {
+  addDaysIso,
+  DEFAULT_HOSTING_DAYS,
+  resolveHostingStatus,
+  toDateInputValue,
+} from '../../utils/hostingExpiry';
 
 interface VenueSettingsTabPanelProps {
   draft: Invitation;
   onChange: (next: Invitation) => void;
+  onResetToDefaults?: () => Promise<void> | void;
 }
 
-export function VenueSettingsTabPanel({ draft, onChange }: VenueSettingsTabPanelProps) {
+export function VenueSettingsTabPanel({
+  draft,
+  onChange,
+  onResetToDefaults,
+}: VenueSettingsTabPanelProps) {
   const [newMealOption, setNewMealOption] = useState('');
+  const [uploadingMusic, setUploadingMusic] = useState(false);
+  const [musicUploadError, setMusicUploadError] = useState<string | null>(null);
+  const [confirmingReset, setConfirmingReset] = useState(false);
+  const [resetting, setResetting] = useState(false);
+
+  const hosting = resolveHostingStatus(draft);
+
+  const handleMusicUpload = async (file: File) => {
+    setMusicUploadError(null);
+    setUploadingMusic(true);
+    try {
+      const uploaded = await uploadMediaFile(file, {
+        allowVideo: false,
+        allowAnyFile: true,
+      });
+      const cleanName = uploaded.originalName
+        .replace(/\.[^.]+$/, '')
+        .replace(/[-_]+/g, ' ')
+        .trim();
+      onChange({
+        ...draft,
+        music: {
+          ...draft.music,
+          enabled: true,
+          mode: 'external-url',
+          audioUrl: uploaded.url,
+          title: draft.music.title?.trim() && draft.music.mode === 'external-url'
+            ? draft.music.title
+            : cleanName || draft.music.title || 'Wedding Song',
+        },
+      });
+    } catch (err) {
+      setMusicUploadError(err instanceof Error ? err.message : 'Music upload failed.');
+    } finally {
+      setUploadingMusic(false);
+    }
+  };
 
   const handleAddMealOption = () => {
     const trimmed = newMealOption.trim();
@@ -384,7 +433,7 @@ export function VenueSettingsTabPanel({ draft, onChange }: VenueSettingsTabPanel
               className="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 text-sm"
             >
               <option value="synthesized-chime">Built-in Ambient Chime</option>
-              <option value="external-url">External Audio URL (MP3/OGG)</option>
+              <option value="external-url">Custom Song / Audio File (MP3/M4A/WAV/OGG)</option>
             </select>
           </div>
           {draft.music.mode === 'external-url' && (
@@ -401,6 +450,253 @@ export function VenueSettingsTabPanel({ draft, onChange }: VenueSettingsTabPanel
             </div>
           )}
         </div>
+
+        <div className="flex flex-wrap items-center gap-3 rounded-lg border border-stone-200 bg-stone-50 p-3.5">
+          <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-[#7E1D1B] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#641513]">
+            {uploadingMusic ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Upload className="h-3.5 w-3.5" />
+            )}
+            <span>{uploadingMusic ? 'Uploading...' : 'Upload Music File'}</span>
+            <input
+              type="file"
+              accept="audio/*,.mp3,.m4a,.wav,.ogg,.aac,.flac,.weba"
+              disabled={uploadingMusic}
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (file) handleMusicUpload(file);
+                e.target.value = '';
+              }}
+              className="sr-only"
+            />
+          </label>
+          {draft.music.audioUrl && (
+            <button
+              type="button"
+              onClick={() =>
+                onChange({
+                  ...draft,
+                  music: {
+                    ...draft.music,
+                    mode: 'synthesized-chime',
+                    audioUrl: '',
+                  },
+                })
+              }
+              className="inline-flex items-center gap-1 rounded-lg border border-stone-300 bg-white px-3 py-2 text-xs font-medium text-stone-700 hover:bg-stone-100"
+            >
+              <X className="h-3.5 w-3.5" />
+              <span>Reset to Default Chime</span>
+            </button>
+          )}
+          <span className="text-[11px] text-stone-500">
+            MP3, M4A, WAV, OGG, AAC, FLAC, or WebM audio up to 50 MB.
+          </span>
+        </div>
+
+        {musicUploadError && (
+          <p role="alert" className="rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-800">
+            {musicUploadError}
+          </p>
+        )}
+
+        {draft.music.mode === 'external-url' && draft.music.audioUrl && (
+          <div className="rounded-lg border border-amber-200 bg-amber-50/40 p-3">
+            <p className="mb-1.5 flex items-center gap-1.5 text-xs font-medium text-stone-800">
+              <Music className="h-3.5 w-3.5 text-[#7E1D1B]" />
+              <span>Preview: {draft.music.title || 'Uploaded Song'}</span>
+            </p>
+            <audio controls preload="metadata" src={draft.music.audioUrl} className="w-full h-9" />
+          </div>
+        )}
+      </section>
+
+      {/* Hosting Duration & 45-Day Auto-Reset */}
+      <section className="space-y-4 border-t border-stone-200 pt-6">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <CalendarClock className="h-4 w-4 text-[#7E1D1B]" />
+            <h3 className="text-sm font-semibold text-stone-900">
+              Hosting Window &amp; 45-Day Auto-Reset
+            </h3>
+          </div>
+          <span
+            className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+              !hosting.isManaged
+                ? 'bg-stone-100 text-stone-600'
+                : hosting.isExpired
+                  ? 'bg-rose-100 text-rose-800'
+                  : hosting.daysRemaining <= 7
+                    ? 'bg-amber-100 text-amber-900'
+                    : 'bg-emerald-100 text-emerald-800'
+            }`}
+          >
+            {!hosting.isManaged
+              ? 'Default Template (Never Expires)'
+              : hosting.isExpired
+                ? 'Expired — Showing Default Values'
+                : `${hosting.daysRemaining} ${hosting.daysRemaining === 1 ? 'day' : 'days'} left`}
+          </span>
+        </div>
+
+        <p className="text-xs text-stone-600">
+          Client names, photos, stories, and custom music remain live for{' '}
+          <strong>{hosting.durationDays} days</strong> from the host date, then automatically revert
+          to the default template values on public pages.
+        </p>
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div>
+            <label htmlFor="hosting-start-date" className="block text-xs font-medium text-stone-700">
+              Host Start Date
+            </label>
+            <input
+              id="hosting-start-date"
+              type="date"
+              value={toDateInputValue(hosting.hostedAtIso)}
+              onChange={(e) => {
+                const nextStart = e.target.value
+                  ? new Date(`${e.target.value}T00:00:00.000Z`).toISOString()
+                  : new Date().toISOString();
+                onChange({
+                  ...draft,
+                  hosting: {
+                    ...draft.hosting,
+                    hostedAtIso: nextStart,
+                    durationDays: hosting.durationDays,
+                    expiresAtIso: addDaysIso(nextStart, hosting.durationDays),
+                    autoResetEnabled: hosting.autoResetEnabled,
+                  },
+                });
+              }}
+              className="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 font-mono-tabular text-sm"
+            />
+          </div>
+          <div>
+            <label htmlFor="hosting-duration-days" className="block text-xs font-medium text-stone-700">
+              Hosting Duration (Days)
+            </label>
+            <input
+              id="hosting-duration-days"
+              type="number"
+              min={1}
+              max={365}
+              value={hosting.durationDays}
+              onChange={(e) => {
+                const nextDays = Math.min(365, Math.max(1, Number(e.target.value) || DEFAULT_HOSTING_DAYS));
+                onChange({
+                  ...draft,
+                  hosting: {
+                    ...draft.hosting,
+                    hostedAtIso: hosting.hostedAtIso,
+                    durationDays: nextDays,
+                    expiresAtIso: addDaysIso(hosting.hostedAtIso, nextDays),
+                    autoResetEnabled: hosting.autoResetEnabled,
+                  },
+                });
+              }}
+              className="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 font-mono-tabular text-sm"
+            />
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-stone-200 bg-stone-50 p-3.5 text-xs">
+          <div className="space-y-1">
+            <p className="text-stone-700">
+              Expires on:{' '}
+              <span className="font-mono-tabular font-semibold text-stone-900">
+                {toDateInputValue(hosting.expiresAtIso)}
+              </span>
+            </p>
+            <label className="flex items-center gap-2 font-medium text-stone-800">
+              <input
+                type="checkbox"
+                checked={hosting.autoResetEnabled}
+                onChange={(e) =>
+                  onChange({
+                    ...draft,
+                    hosting: {
+                      ...draft.hosting,
+                      hostedAtIso: hosting.hostedAtIso,
+                      durationDays: hosting.durationDays,
+                      expiresAtIso: hosting.expiresAtIso,
+                      autoResetEnabled: e.target.checked,
+                    },
+                  })
+                }
+                className="accent-[#7E1D1B]"
+              />
+              <span>Auto-reset to default template values after expiry</span>
+            </label>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                const nowIso = new Date().toISOString();
+                onChange({
+                  ...draft,
+                  hosting: {
+                    ...draft.hosting,
+                    hostedAtIso: nowIso,
+                    durationDays: DEFAULT_HOSTING_DAYS,
+                    expiresAtIso: addDaysIso(nowIso, DEFAULT_HOSTING_DAYS),
+                    autoResetEnabled: true,
+                  },
+                });
+              }}
+              className="rounded-lg border border-stone-300 bg-white px-3 py-1.5 font-semibold text-stone-800 hover:bg-stone-100"
+            >
+              Renew +45 Days
+            </button>
+
+            {onResetToDefaults && !confirmingReset && (
+              <button
+                type="button"
+                onClick={() => setConfirmingReset(true)}
+                className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-white px-3 py-1.5 font-semibold text-rose-700 hover:bg-rose-50"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                <span>Reset to Default Now</span>
+              </button>
+            )}
+
+            {onResetToDefaults && confirmingReset && (
+              <div className="inline-flex items-center gap-1.5">
+                <button
+                  type="button"
+                  disabled={resetting}
+                  onClick={async () => {
+                    setResetting(true);
+                    try {
+                      await onResetToDefaults();
+                    } finally {
+                      setResetting(false);
+                      setConfirmingReset(false);
+                    }
+                  }}
+                  className="rounded-lg bg-rose-700 px-3 py-1.5 font-semibold text-white hover:bg-rose-800 disabled:opacity-60"
+                >
+                  {resetting ? 'Resetting...' : 'Confirm Reset'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmingReset(false)}
+                  className="rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 font-medium text-stone-700 hover:bg-stone-100"
+                >
+                  Cancel
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+        {hosting.lastResetAtIso && (
+          <p className="text-[11px] text-stone-500">
+            Last reset to defaults on {toDateInputValue(hosting.lastResetAtIso)}.
+          </p>
+        )}
       </section>
 
       {/* Closing Section */}

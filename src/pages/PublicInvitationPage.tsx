@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, ImagePlus, Images, QrCode, ShieldAlert } from 'lucide-react';
+import { ArrowLeft, ImagePlus, QrCode } from 'lucide-react';
+import { AutoScrollController } from '../components/shared/AutoScrollController';
 import { GuestUploadModal } from '../components/shared/GuestUploadModal';
 import { ShareAndQrModal } from '../components/shared/ShareAndQrModal';
+import { InvitationPlaybackProvider } from '../context/InvitationPlaybackContext';
 import { listGuestUploads } from '../services/mediaUpload';
 import {
-  checkIsCurrentUserAdmin,
   DEFAULT_PLATFORM_SETTINGS,
   getPublishedInvitationBySlug,
   submitPublicRsvp,
@@ -17,7 +18,9 @@ import type {
   RsvpDraftInput,
   ThemeId,
 } from '../types/invitation';
+import { SHOWCASE_INVITATIONS } from '../data/showcaseCatalog';
 import type { GuestUploadItem } from '../utils/mediaValidation';
+import { resolveEffectiveInvitation, resolveEffectiveMusic } from '../utils/hostingExpiry';
 import { mergeApprovedUploadsIntoGallery } from '../utils/showcaseAssets';
 
 interface PublicInvitationPageProps {
@@ -37,8 +40,7 @@ export function PublicInvitationPage({ slug, onNavigate }: PublicInvitationPageP
   const [guestUploads, setGuestUploads] = useState<GuestUploadItem[]>([]);
   const [settings, setSettings] = useState<PlatformSettings>(DEFAULT_PLATFORM_SETTINGS);
   const [isFirestoreBacked, setIsFirestoreBacked] = useState(false);
-  const [isAdminPreview, setIsAdminPreview] = useState(false);
-  const [isSignedInAdmin, setIsSignedInAdmin] = useState(false);
+  const [isPreviewMode, setIsPreviewMode] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [activeLanguage, setActiveLanguage] = useState<ActiveLanguage>('bilingual');
@@ -64,34 +66,30 @@ export function PublicInvitationPage({ slug, onNavigate }: PublicInvitationPageP
         setInvitation(res.invitation);
         setSettings(res.settings);
         setIsFirestoreBacked(res.isFirestoreBacked);
-        setIsAdminPreview(res.isAdminPreview);
+        setIsPreviewMode(res.isAdminPreview);
         if (res.invitation) {
-          setActiveLanguage(langParam || res.invitation.primaryLanguage);
+          const resolved = resolveEffectiveInvitation(res.invitation, SHOWCASE_INVITATIONS);
+          const displayInv = resolved.invitation;
+          setActiveLanguage(langParam || displayInv.primaryLanguage);
 
           // Personalized Open Graph & page metadata
-          const title = `${res.invitation.couple.partner1.en} & ${res.invitation.couple.partner2.en} — Wedding Invitation`;
-          const desc = res.invitation.hero.invitationWording.en || res.invitation.hero.headline.en;
+          const title = `${displayInv.couple.partner1.en} & ${displayInv.couple.partner2.en} — Wedding Invitation`;
+          const desc = displayInv.hero.invitationWording.en || displayInv.hero.headline.en;
           document.title = title;
           updateMetaTag('meta[name="description"]', desc);
           updateMetaTag('meta[property="og:title"]', title);
           updateMetaTag('meta[property="og:description"]', desc);
 
-          // Load approved guest/client photo & video uploads to show live in the page gallery
-          listGuestUploads(res.invitation.id, false)
-            .then((items) => {
-              if (active) setGuestUploads(items);
-            })
-            .catch(() => {
-              if (active) setGuestUploads([]);
-            });
-
-          checkIsCurrentUserAdmin()
-            .then((flag) => {
-              if (active) setIsSignedInAdmin(flag);
-            })
-            .catch(() => {
-              if (active) setIsSignedInAdmin(false);
-            });
+          // Only merge couple/guest uploads while within the active hosting window
+          if (!resolved.wasResetToDefault) {
+            listGuestUploads(res.invitation.id, false)
+              .then((items) => {
+                if (active) setGuestUploads(items);
+              })
+              .catch(() => {
+                if (active) setGuestUploads([]);
+              });
+          }
         }
       })
       .catch((err) => {
@@ -109,13 +107,22 @@ export function PublicInvitationPage({ slug, onNavigate }: PublicInvitationPageP
 
   const effectiveInvitation = useMemo(() => {
     if (!invitation) return null;
-    const mergedGallery = mergeApprovedUploadsIntoGallery(
-      invitation.gallery,
-      guestUploads,
-      invitation.id,
+    const { invitation: baseInv, wasResetToDefault } = resolveEffectiveInvitation(
+      invitation,
+      SHOWCASE_INVITATIONS,
     );
-    if (mergedGallery === invitation.gallery) return invitation;
-    return { ...invitation, gallery: mergedGallery };
+    if (wasResetToDefault) return baseInv;
+
+    const mergedGallery = mergeApprovedUploadsIntoGallery(
+      baseInv.gallery,
+      guestUploads,
+      baseInv.id,
+    );
+    const mergedMusic = resolveEffectiveMusic(baseInv.music, guestUploads);
+    if (mergedGallery === baseInv.gallery && mergedMusic === baseInv.music) {
+      return baseInv;
+    }
+    return { ...baseInv, gallery: mergedGallery, music: mergedMusic };
   }, [invitation, guestUploads]);
 
   if (loading) {
@@ -162,94 +169,83 @@ export function PublicInvitationPage({ slug, onNavigate }: PublicInvitationPageP
     submitPublicRsvp(effectiveInvitation, draft, isFirestoreBacked);
 
   return (
-    <div className="relative">
-      {isAdminPreview && (
-        <div
-          role="status"
-          className="flex flex-wrap items-center justify-center gap-3 bg-amber-900 px-4 py-2 text-xs text-amber-50"
-        >
-          <span className="inline-flex items-center gap-1.5 font-medium">
-            <ShieldAlert className="h-3.5 w-3.5" />
-            Admin Preview — This invitation is currently {effectiveInvitation.status} and hidden from public guests.
-          </span>
-          <button
-            type="button"
-            onClick={() => onNavigate('/admin?tab=images')}
-            className="rounded border border-amber-200/50 px-2.5 py-0.5 text-[11px] font-semibold hover:bg-amber-800"
+    <InvitationPlaybackProvider>
+      <div className="relative">
+        {isPreviewMode && (
+          <div
+            role="status"
+            className="flex items-center justify-center bg-amber-900 px-4 py-2 text-xs font-medium text-amber-50"
           >
-            Edit Page Photos
-          </button>
-        </div>
-      )}
-
-      <ThemeComponent
-        invitation={effectiveInvitation}
-        activeLanguage={activeLanguage}
-        onChangeLanguage={setActiveLanguage}
-        guestNameParam={resolvedGuestName}
-        guestTokenParam={guestTokenParam}
-        onSubmitRsvp={handleRsvp}
-      />
-
-      <div className="fixed bottom-4 right-4 z-40 flex flex-wrap items-center justify-end gap-2">
-        {isSignedInAdmin && (
-          <button
-            type="button"
-            onClick={() => onNavigate('/admin?tab=images')}
-            aria-label="Edit hero, venue, and gallery images in Admin Studio"
-            className="inline-flex items-center gap-1.5 rounded-full border border-stone-300/80 bg-stone-900/90 px-3.5 py-2 text-xs font-medium text-white shadow-md backdrop-blur-sm transition hover:bg-stone-950 hover:shadow-lg"
-          >
-            <Images className="h-3.5 w-3.5" />
-            <span>Edit Photos</span>
-          </button>
+            Preview mode — This invitation is currently {effectiveInvitation.status} and hidden from public guests.
+          </div>
         )}
 
-        <button
-          type="button"
-          onClick={() => setUploadOpen(true)}
-          aria-label="Upload photos or videos from your device"
-          className="inline-flex items-center gap-1.5 rounded-full border border-[#7E1D1B]/30 bg-[#7E1D1B] px-3.5 py-2 text-xs font-medium text-white shadow-md transition hover:bg-[#641513] hover:shadow-lg"
-        >
-          <ImagePlus className="h-3.5 w-3.5" />
-          <span>Upload Media</span>
-        </button>
+        <ThemeComponent
+          invitation={effectiveInvitation}
+          activeLanguage={activeLanguage}
+          onChangeLanguage={setActiveLanguage}
+          guestNameParam={resolvedGuestName}
+          guestTokenParam={guestTokenParam}
+          onSubmitRsvp={handleRsvp}
+        />
+
+        <div className="fixed bottom-4 right-4 left-4 sm:left-auto z-40 flex items-center justify-end gap-2 pointer-events-none">
+          <div className="pointer-events-auto flex items-center justify-end gap-1.5 sm:gap-2">
+            <AutoScrollController
+              musicEnabled={effectiveInvitation.music.enabled}
+              suspended={uploadOpen || qrOpen}
+            />
+
+            <button
+              type="button"
+              onClick={() => setUploadOpen(true)}
+              aria-label="Upload photos or videos from your device"
+              className="inline-flex items-center gap-1.5 rounded-full border border-[#7E1D1B]/30 bg-[#7E1D1B] px-3 sm:px-3.5 py-2 text-xs font-medium text-white shadow-md transition hover:bg-[#641513] hover:shadow-lg whitespace-nowrap"
+            >
+              <ImagePlus className="h-3.5 w-3.5" />
+              <span className="sm:hidden">Upload</span>
+              <span className="hidden sm:inline">Upload Media</span>
+            </button>
+
+            {settings.allowPublicShareButton && (
+              <button
+                type="button"
+                onClick={() => setQrOpen(true)}
+                aria-label="Share invitation and open QR code"
+                className="inline-flex items-center gap-1.5 rounded-full border border-stone-300/80 bg-white/95 px-3 sm:px-3.5 py-2 text-xs font-medium text-stone-900 shadow-md backdrop-blur-sm transition hover:bg-white hover:shadow-lg whitespace-nowrap"
+              >
+                <QrCode className="h-3.5 w-3.5" />
+                <span className="sm:hidden">QR</span>
+                <span className="hidden sm:inline">QR &amp; Share</span>
+              </button>
+            )}
+          </div>
+        </div>
+
+        <GuestUploadModal
+          invitation={effectiveInvitation}
+          open={uploadOpen}
+          onClose={() => setUploadOpen(false)}
+          onUploaded={(savedItem) => {
+            setGuestUploads((prev) => [
+              savedItem,
+              ...prev.filter((u) => u.id !== savedItem.id),
+            ]);
+          }}
+          defaultUploaderName={resolvedGuestName || ''}
+          activeLanguage={activeLanguage}
+        />
 
         {settings.allowPublicShareButton && (
-          <button
-            type="button"
-            onClick={() => setQrOpen(true)}
-            aria-label="Share invitation and open QR code"
-            className="inline-flex items-center gap-1.5 rounded-full border border-stone-300/80 bg-white/95 px-3.5 py-2 text-xs font-medium text-stone-900 shadow-md backdrop-blur-sm transition hover:bg-white hover:shadow-lg"
-          >
-            <QrCode className="h-3.5 w-3.5" />
-            <span>QR &amp; Share</span>
-          </button>
+          <ShareAndQrModal
+            invitation={effectiveInvitation}
+            open={qrOpen}
+            onClose={() => setQrOpen(false)}
+            initialGuestName={resolvedGuestName}
+            initialGuestToken={guestTokenParam}
+          />
         )}
       </div>
-
-      <GuestUploadModal
-        invitation={effectiveInvitation}
-        open={uploadOpen}
-        onClose={() => setUploadOpen(false)}
-        onUploaded={(savedItem) => {
-          setGuestUploads((prev) => [
-            savedItem,
-            ...prev.filter((u) => u.id !== savedItem.id),
-          ]);
-        }}
-        defaultUploaderName={resolvedGuestName || ''}
-        activeLanguage={activeLanguage}
-      />
-
-      {settings.allowPublicShareButton && (
-        <ShareAndQrModal
-          invitation={effectiveInvitation}
-          open={qrOpen}
-          onClose={() => setQrOpen(false)}
-          initialGuestName={resolvedGuestName}
-          initialGuestToken={guestTokenParam}
-        />
-      )}
-    </div>
+    </InvitationPlaybackProvider>
   );
 }

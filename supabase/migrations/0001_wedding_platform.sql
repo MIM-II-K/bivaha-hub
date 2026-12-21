@@ -243,14 +243,18 @@ create policy "Owners can delete RSVPs"
 -- -----------------------------------------------------------------------------
 -- 7. Supabase Storage Bucket & Policies (Invitation Media)
 -- -----------------------------------------------------------------------------
-insert into storage.buckets (id, name, public)
-values ('invitation-media', 'invitation-media', true)
-on conflict (id) do nothing;
+insert into storage.buckets (id, name, public, file_size_limit)
+values ('invitation-media', 'invitation-media', true, 52428800)
+on conflict (id) do update
+  set public = true,
+      file_size_limit = 52428800;
 
+drop policy if exists "Public can view invitation media" on storage.objects;
 create policy "Public can view invitation media"
   on storage.objects for select
   using (bucket_id = 'invitation-media');
 
+drop policy if exists "Authenticated admins can upload to own folder" on storage.objects;
 create policy "Authenticated admins can upload to own folder"
   on storage.objects for insert
   with check (
@@ -259,6 +263,7 @@ create policy "Authenticated admins can upload to own folder"
     and (storage.foldername(name))[1] = auth.uid()::text
   );
 
+drop policy if exists "Authenticated admins can delete own media" on storage.objects;
 create policy "Authenticated admins can delete own media"
   on storage.objects for delete
   using (
@@ -267,6 +272,7 @@ create policy "Authenticated admins can delete own media"
     and (storage.foldername(name))[1] = auth.uid()::text
   );
 
+drop policy if exists "Guests and clients can upload to guest-uploads folder" on storage.objects;
 create policy "Guests and clients can upload to guest-uploads folder"
   on storage.objects for insert
   with check (

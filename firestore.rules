@@ -27,15 +27,9 @@ service cloud.firestore {
       return isSignedIn() && request.auth.token.email_verified == true;
     }
 
+    // Single authorized administrator only
     function isAdmin() {
-      return isVerifiedUser() && (
-        request.auth.token.email == 'maeyrung@gmail.com' ||
-        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
-      );
-    }
-
-    function isOwner(data) {
-      return isVerifiedUser() && data.ownerId == request.auth.uid;
+      return isVerifiedUser() && request.auth.token.email == 'maeyrung@gmail.com';
     }
 
     function isValidThemeId(themeId) {
@@ -143,27 +137,9 @@ service cloud.firestore {
         && data.createdAt is timestamp;
     }
 
-    function isParentOwnerOrAdmin(invitationId) {
-      return isAdmin() || (
-        isVerifiedUser() &&
-        get(/databases/$(database)/documents/invitations/$(invitationId)).data.ownerId == request.auth.uid
-      );
-    }
-
     function isParentPublished(invitationId) {
       return exists(/databases/$(database)/documents/invitations/$(invitationId)) &&
         get(/databases/$(database)/documents/invitations/$(invitationId)).data.status == 'published';
-    }
-
-    function isValidAdminUser(data, uid) {
-      return data.keys().hasAll(['uid', 'email', 'role'])
-        && data.keys().hasOnly(['uid', 'email', 'label', 'role', 'addedAt'])
-        && data.uid == uid
-        && isValidId(data.uid)
-        && data.email is string && data.email.size() >= 3 && data.email.size() <= 180
-        && (!('label' in data) || (data.label is string && data.label.size() <= 120))
-        && data.role == 'admin'
-        && (!('addedAt' in data) || data.addedAt is timestamp);
     }
 
     function isValidPlatformSettings(data, settingId) {
@@ -220,15 +196,12 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
-    // 3. Admins Registry
+    // 3. Admins Registry — locked down (only maeyrung@gmail.com is admin)
     match /admins/{uid} {
-      allow get: if isSignedIn() && (request.auth.uid == uid || isAdmin());
-      allow list: if isAdmin();
-      allow create, update: if isAdmin() && isValidId(uid) && isValidAdminUser(incoming(), uid);
-      allow delete: if isAdmin() && isValidId(uid);
+      allow read, write: if false;
     }
 
-    // 3b. Global Platform Settings (public read, admin-only write)
+    // 3b. Global Platform Settings (public read, sole admin write)
     match /siteSettings/{settingId} {
       allow get: if isValidId(settingId);
       allow list: if true;
@@ -239,94 +212,78 @@ service cloud.firestore {
       allow delete: if isAdmin() && isValidId(settingId);
     }
 
-    // 4. Invitations Collection
+    // 4. Invitations Collection (sole admin manages; public reads published)
     match /invitations/{invitationId} {
       allow get: if isValidId(invitationId) && (
-        isAdmin() ||
-        existing().status == 'published' ||
-        isOwner(existing())
+        isAdmin() || existing().status == 'published'
       );
-      allow list: if isAdmin() ||
-        existing().status == 'published' ||
-        (isVerifiedUser() && existing().ownerId == request.auth.uid);
+      allow list: if isAdmin() || existing().status == 'published';
 
-      allow create: if isVerifiedUser()
+      allow create: if isAdmin()
         && isValidId(invitationId)
         && incoming().id == invitationId
         && isValidInvitation(incoming())
-        && (isAdmin() || incoming().ownerId == request.auth.uid)
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
 
-      allow update: if isVerifiedUser()
+      allow update: if isAdmin()
         && isValidId(invitationId)
         && isValidInvitation(incoming())
-        && (isAdmin() || isOwner(existing()))
         && incoming().id == existing().id
         && incoming().ownerId == existing().ownerId
         && incoming().createdAt == existing().createdAt
-        && incoming().updatedAt == request.time
-        && (
-          isAdmin() ||
-          incoming().diff(existing()).affectedKeys().hasOnly([
-            'slug', 'themeId', 'status', 'primaryLanguage',
-            'eventDateIso', 'timezone', 'customDomain',
-            'rsvpEnabled', 'payloadJson', 'updatedAt'
-          ])
-        );
+        && incoming().updatedAt == request.time;
 
-      allow delete: if isValidId(invitationId) && (isAdmin() || isOwner(existing()));
+      allow delete: if isValidId(invitationId) && isAdmin();
 
       // 4a. Events Subcollection
       match /events/{eventId} {
         allow get: if isValidId(invitationId) && isValidId(eventId) && (
-          isParentPublished(invitationId) || isParentOwnerOrAdmin(invitationId)
+          isParentPublished(invitationId) || isAdmin()
         );
         allow list: if isValidId(invitationId) && (
-          isParentPublished(invitationId) || isParentOwnerOrAdmin(invitationId)
+          isParentPublished(invitationId) || isAdmin()
         );
         allow create: if isValidId(invitationId) && isValidId(eventId)
           && isValidInvitationEvent(incoming(), invitationId)
           && incoming().id == eventId
-          && isParentOwnerOrAdmin(invitationId);
+          && isAdmin();
         allow update: if isValidId(invitationId) && isValidId(eventId)
           && isValidInvitationEvent(incoming(), invitationId)
           && incoming().id == existing().id
           && incoming().invitationId == existing().invitationId
-          && isParentOwnerOrAdmin(invitationId);
-        allow delete: if isValidId(invitationId) && isValidId(eventId)
-          && isParentOwnerOrAdmin(invitationId);
+          && isAdmin();
+        allow delete: if isValidId(invitationId) && isValidId(eventId) && isAdmin();
       }
 
       // 4b. Gallery Subcollection
       match /gallery/{itemId} {
         allow get: if isValidId(invitationId) && isValidId(itemId) && (
-          isParentPublished(invitationId) || isParentOwnerOrAdmin(invitationId)
+          isParentPublished(invitationId) || isAdmin()
         );
         allow list: if isValidId(invitationId) && (
-          isParentPublished(invitationId) || isParentOwnerOrAdmin(invitationId)
+          isParentPublished(invitationId) || isAdmin()
         );
         allow create: if isValidId(invitationId) && isValidId(itemId)
           && isValidGalleryItem(incoming(), invitationId)
           && incoming().id == itemId
-          && isParentOwnerOrAdmin(invitationId);
+          && isAdmin();
         allow update: if isValidId(invitationId) && isValidId(itemId)
           && isValidGalleryItem(incoming(), invitationId)
           && incoming().id == existing().id
           && incoming().invitationId == existing().invitationId
-          && isParentOwnerOrAdmin(invitationId);
-        allow delete: if isValidId(invitationId) && isValidId(itemId)
-          && isParentOwnerOrAdmin(invitationId);
+          && isAdmin();
+        allow delete: if isValidId(invitationId) && isValidId(itemId) && isAdmin();
       }
 
       // 4b-ii. Guest & Client Uploads Subcollection
       match /guestUploads/{uploadId} {
         allow get: if isValidId(invitationId) && isValidId(uploadId) && (
-          isParentOwnerOrAdmin(invitationId) ||
+          isAdmin() ||
           (isParentPublished(invitationId) && existing().status == 'approved')
         );
         allow list: if isValidId(invitationId) && (
-          isParentOwnerOrAdmin(invitationId) ||
+          isAdmin() ||
           (isParentPublished(invitationId) && existing().status == 'approved')
         );
         allow create: if isValidId(invitationId) && isValidId(uploadId)
@@ -335,7 +292,7 @@ service cloud.firestore {
           && incoming().createdAt == request.time
           && incoming().updatedAt == request.time
           && (
-            isParentOwnerOrAdmin(invitationId) ||
+            isAdmin() ||
             (isParentPublished(invitationId) && incoming().status == 'approved')
           );
         allow update: if isValidId(invitationId) && isValidId(uploadId)
@@ -344,15 +301,14 @@ service cloud.firestore {
           && incoming().invitationId == existing().invitationId
           && incoming().createdAt == existing().createdAt
           && incoming().updatedAt == request.time
-          && isParentOwnerOrAdmin(invitationId);
-        allow delete: if isValidId(invitationId) && isValidId(uploadId)
-          && isParentOwnerOrAdmin(invitationId);
+          && isAdmin();
+        allow delete: if isValidId(invitationId) && isValidId(uploadId) && isAdmin();
       }
 
-      // 4c. Private RSVP Subcollection (Strict PII Isolation)
+      // 4c. Private RSVP Subcollection (Strict PII Isolation — sole admin only)
       match /rsvps/{rsvpId} {
-        allow get: if isValidId(invitationId) && isValidId(rsvpId) && isParentOwnerOrAdmin(invitationId);
-        allow list: if isValidId(invitationId) && isParentOwnerOrAdmin(invitationId);
+        allow get: if isValidId(invitationId) && isValidId(rsvpId) && isAdmin();
+        allow list: if isValidId(invitationId) && isAdmin();
         allow create: if isValidId(invitationId)
           && isValidId(rsvpId)
           && incoming().id == rsvpId
@@ -366,9 +322,8 @@ service cloud.firestore {
           && incoming().id == existing().id
           && incoming().invitationId == existing().invitationId
           && incoming().createdAt == existing().createdAt
-          && isParentOwnerOrAdmin(invitationId);
-        allow delete: if isValidId(invitationId) && isValidId(rsvpId)
-          && isParentOwnerOrAdmin(invitationId);
+          && isAdmin();
+        allow delete: if isValidId(invitationId) && isValidId(rsvpId) && isAdmin();
       }
     }
   }

@@ -69,7 +69,18 @@ const EXT_TO_VIDEO_MIME: Record<string, string> = {
   wmv: 'video/x-ms-wmv',
 };
 
-// Only passive, browser-safe raster images and standard video formats are served inline.
+export const EXT_TO_AUDIO_MIME: Record<string, string> = {
+  mp3: 'audio/mpeg',
+  wav: 'audio/wav',
+  m4a: 'audio/mp4',
+  ogg: 'audio/ogg',
+  opus: 'audio/ogg',
+  aac: 'audio/aac',
+  flac: 'audio/flac',
+  weba: 'audio/webm',
+};
+
+// Only passive, browser-safe raster images, standard video, and audio formats are served inline.
 // All other file types (including HTML, SVG, JS, XML, PDFs, docs, archives) are forced to download.
 export const INLINE_SAFE_EXTENSIONS = new Set<string>([
   'jpg',
@@ -84,6 +95,13 @@ export const INLINE_SAFE_EXTENSIONS = new Set<string>([
   'webm',
   'mov',
   'ogv',
+  'mp3',
+  'wav',
+  'm4a',
+  'ogg',
+  'aac',
+  'flac',
+  'weba',
 ]);
 
 // Raster formats that browsers can safely render inside <img>
@@ -95,6 +113,17 @@ export const BROWSER_IMAGE_EXTENSIONS = new Set<string>([
   'gif',
   'avif',
   'bmp',
+]);
+
+export const BROWSER_AUDIO_EXTENSIONS = new Set<string>([
+  'mp3',
+  'wav',
+  'm4a',
+  'ogg',
+  'opus',
+  'aac',
+  'flac',
+  'weba',
 ]);
 
 export interface MediaValidationResult {
@@ -140,22 +169,44 @@ export function isBrowserRenderableImageUrl(url: string): boolean {
   return true;
 }
 
+export function getInlineAudioMime(ext: string): string | null {
+  const clean = ext.toLowerCase().replace(/^\./, '');
+  return clean in EXT_TO_AUDIO_MIME ? EXT_TO_AUDIO_MIME[clean] : null;
+}
+
+export function isAudioUpload(
+  mimeType?: string,
+  url?: string,
+  fileName?: string,
+): boolean {
+  const cleanMime = (mimeType || '').split(';')[0].trim().toLowerCase();
+  if (cleanMime.startsWith('audio/')) return true;
+  const fromName = extractSafeExtension(fileName, '');
+  if (BROWSER_AUDIO_EXTENSIONS.has(fromName)) return true;
+  if (url) {
+    const cleanUrl = url.split(/[?#]/)[0];
+    const fromUrl = extractSafeExtension(cleanUrl, '');
+    if (BROWSER_AUDIO_EXTENSIONS.has(fromUrl)) return true;
+  }
+  return false;
+}
+
 export function normalizeMimeType(rawMime: string | undefined, fileName?: string): string {
   const clean = (rawMime || '').split(';')[0].trim().toLowerCase();
   if (clean && clean !== 'application/octet-stream') {
     if (clean === 'image/jpg') return 'image/jpeg';
+    if (clean === 'audio/x-m4a' || clean === 'audio/m4a') return 'audio/mp4';
+    if (clean === 'audio/mp3') return 'audio/mpeg';
     return clean;
   }
   const ext = extractSafeExtension(fileName, '');
   if (ext in EXT_TO_IMAGE_MIME) return EXT_TO_IMAGE_MIME[ext];
   if (ext in EXT_TO_VIDEO_MIME) return EXT_TO_VIDEO_MIME[ext];
+  if (ext in EXT_TO_AUDIO_MIME) return EXT_TO_AUDIO_MIME[ext];
   if (ext === 'pdf') return 'application/pdf';
   if (ext === 'txt') return 'text/plain';
   if (ext === 'csv') return 'text/csv';
   if (ext === 'json') return 'application/json';
-  if (ext === 'mp3') return 'audio/mpeg';
-  if (ext === 'wav') return 'audio/wav';
-  if (ext === 'm4a') return 'audio/mp4';
   if (ext === 'zip') return 'application/zip';
   return clean || 'application/octet-stream';
 }
