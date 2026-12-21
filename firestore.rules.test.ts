@@ -11,6 +11,7 @@ test('firestore.rules enforces global default deny and all blueprint collections
   assert.match(rulesText, /match \/invitations\/\{invitationId\}/);
   assert.match(rulesText, /match \/events\/\{eventId\}/);
   assert.match(rulesText, /match \/gallery\/\{itemId\}/);
+  assert.match(rulesText, /match \/guestUploads\/\{uploadId\}/);
   assert.match(rulesText, /match \/rsvps\/\{rsvpId\}/);
 });
 
@@ -20,5 +21,6 @@ test('firestore.rules enforces PII isolation on rsvps and email_verified on admi
   assert.match(rulesText, /request\.auth\.token\.email_verified == true/);
   assert.match(rulesText, /incoming\(\)\.createdAt == request\.time/);
   assert.match(rulesText, /isValidPlatformSettings\(incoming\(\), settingId\)/);
+  assert.match(rulesText, /isValidGuestUpload\(incoming\(\), invitationId\)/);
   assert.match(rulesText, /isValidAdminUser\(incoming\(\), uid\)/);
 });

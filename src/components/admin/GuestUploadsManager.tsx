@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ArrowUpRight, Download, FileText, Film, RefreshCw, Trash2, Upload } from 'lucide-react';
+import { ArrowUpRight, Download, FileText, Film, Image as ImageIcon, RefreshCw, Trash2, Upload } from 'lucide-react';
 import {
   deleteGuestUploadAsAdmin,
   listGuestUploads,
@@ -15,6 +15,8 @@ import {
 interface GuestUploadsManagerProps {
   invitationId: string;
   onPromoteToGallery: (item: GuestUploadItem) => void;
+  onSetAsHero?: (item: GuestUploadItem) => void;
+  onSetAsSecondary?: (item: GuestUploadItem) => void;
   onNotify: (msg: string) => void;
   onError: (msg: string) => void;
   refreshToken?: number;
@@ -29,6 +31,8 @@ function fileBadgeLabel(item: GuestUploadItem): string {
 export function GuestUploadsManager({
   invitationId,
   onPromoteToGallery,
+  onSetAsHero,
+  onSetAsSecondary,
   onNotify,
   onError,
   refreshToken = 0,
@@ -253,7 +257,7 @@ export function GuestUploadsManager({
                 />
 
                 <div className="flex flex-wrap items-center justify-between gap-1.5 border-t border-stone-100 pt-2">
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
                     {isPreviewable && (
                       <button
                         type="button"
@@ -263,6 +267,28 @@ export function GuestUploadsManager({
                       >
                         <ArrowUpRight className="h-3 w-3" />
                         <span>Add to Gallery</span>
+                      </button>
+                    )}
+                    {item.mediaType === 'image' && isPreviewable && onSetAsHero && (
+                      <button
+                        type="button"
+                        disabled={busyId === item.id}
+                        onClick={() => onSetAsHero(item)}
+                        className="inline-flex items-center gap-1 rounded border border-[#7E1D1B]/30 bg-[#FAF3EB] px-2 py-1 text-[10px] font-medium text-[#7E1D1B] hover:bg-[#f3e5d4]"
+                      >
+                        <ImageIcon className="h-3 w-3" />
+                        <span>Set as Hero</span>
+                      </button>
+                    )}
+                    {item.mediaType === 'image' && isPreviewable && onSetAsSecondary && (
+                      <button
+                        type="button"
+                        disabled={busyId === item.id}
+                        onClick={() => onSetAsSecondary(item)}
+                        className="inline-flex items-center gap-1 rounded border border-stone-300 bg-white px-2 py-1 text-[10px] font-medium text-stone-800 hover:bg-stone-100"
+                      >
+                        <ImageIcon className="h-3 w-3" />
+                        <span>Set as Venue</span>
                       </button>
                     )}
                     <label className="inline-flex cursor-pointer items-center gap-1 rounded border border-stone-300 bg-white px-2 py-1 text-[10px] font-medium text-stone-700 hover:bg-stone-50">

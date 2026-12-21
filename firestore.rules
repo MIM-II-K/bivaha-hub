@@ -194,6 +194,32 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidGuestUpload(data, invitationId) {
+      return data.keys().hasAll([
+          'id', 'invitationId', 'url', 'mediaType',
+          'uploaderName', 'status', 'sortOrder', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'invitationId', 'url', 'mediaType', 'mimeType',
+          'originalName', 'sizeBytes', 'uploaderName', 'captionEn',
+          'captionNe', 'status', 'sortOrder', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.invitationId == invitationId
+        && data.url is string && data.url.size() >= 1 && data.url.size() <= 500000
+        && data.mediaType in ['image', 'video', 'file']
+        && (!('mimeType' in data) || (data.mimeType is string && data.mimeType.size() <= 100))
+        && (!('originalName' in data) || (data.originalName is string && data.originalName.size() <= 160))
+        && (!('sizeBytes' in data) || (data.sizeBytes is number && data.sizeBytes >= 0 && data.sizeBytes <= 60000000))
+        && data.uploaderName is string && data.uploaderName.size() >= 1 && data.uploaderName.size() <= 80
+        && (!('captionEn' in data) || (data.captionEn is string && data.captionEn.size() <= 240))
+        && (!('captionNe' in data) || (data.captionNe is string && data.captionNe.size() <= 240))
+        && data.status in ['approved', 'pending', 'hidden']
+        && data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 100000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     // 3. Admins Registry
     match /admins/{uid} {
       allow get: if isSignedIn() && (request.auth.uid == uid || isAdmin());
@@ -290,6 +316,36 @@ service cloud.firestore {
           && incoming().invitationId == existing().invitationId
           && isParentOwnerOrAdmin(invitationId);
         allow delete: if isValidId(invitationId) && isValidId(itemId)
+          && isParentOwnerOrAdmin(invitationId);
+      }
+
+      // 4b-ii. Guest & Client Uploads Subcollection
+      match /guestUploads/{uploadId} {
+        allow get: if isValidId(invitationId) && isValidId(uploadId) && (
+          isParentOwnerOrAdmin(invitationId) ||
+          (isParentPublished(invitationId) && existing().status == 'approved')
+        );
+        allow list: if isValidId(invitationId) && (
+          isParentOwnerOrAdmin(invitationId) ||
+          (isParentPublished(invitationId) && existing().status == 'approved')
+        );
+        allow create: if isValidId(invitationId) && isValidId(uploadId)
+          && isValidGuestUpload(incoming(), invitationId)
+          && incoming().id == uploadId
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && (
+            isParentOwnerOrAdmin(invitationId) ||
+            (isParentPublished(invitationId) && incoming().status == 'approved')
+          );
+        allow update: if isValidId(invitationId) && isValidId(uploadId)
+          && isValidGuestUpload(incoming(), invitationId)
+          && incoming().id == existing().id
+          && incoming().invitationId == existing().invitationId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && isParentOwnerOrAdmin(invitationId);
+        allow delete: if isValidId(invitationId) && isValidId(uploadId)
           && isParentOwnerOrAdmin(invitationId);
       }
 

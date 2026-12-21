@@ -266,3 +266,10 @@ create policy "Authenticated admins can delete own media"
     and auth.role() = 'authenticated'
     and (storage.foldername(name))[1] = auth.uid()::text
   );
+
+create policy "Guests and clients can upload to guest-uploads folder"
+  on storage.objects for insert
+  with check (
+    bucket_id = 'invitation-media'
+    and (storage.foldername(name))[1] = 'guest-uploads'
+  );

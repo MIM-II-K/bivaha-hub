@@ -8,6 +8,7 @@ import {
   Copy,
   Download,
   ExternalLink,
+  Images,
   LogOut,
   Plus,
   QrCode,
@@ -46,7 +47,12 @@ import { AllRsvpsPanel, type MasterRsvpRow } from '../components/admin/AllRsvpsP
 import { StoryTabPanel } from '../components/admin/StoryTabPanel';
 import { VenueSettingsTabPanel } from '../components/admin/VenueSettingsTabPanel';
 import { GuestUploadsManager } from '../components/admin/GuestUploadsManager';
-import { createGuestUploadRecord, uploadMediaFile } from '../services/mediaUpload';
+import { SiteImagesManager } from '../components/admin/SiteImagesManager';
+import {
+  createGuestUploadRecord,
+  ensureCompactImageUrl,
+  uploadMediaFile,
+} from '../services/mediaUpload';
 import { getThemeComponent } from '../themes/registry';
 import type {
   ActiveLanguage,
@@ -68,7 +74,7 @@ interface AdminStudioProps {
   onNavigate: (path: string) => void;
 }
 
-type StudioSection = 'invitations' | 'all-rsvps' | 'platform';
+type StudioSection = 'invitations' | 'images' | 'all-rsvps' | 'platform';
 type EditorTab = 'content' | 'story' | 'events' | 'gallery' | 'venue' | 'share' | 'rsvps' | 'preview';
 
 const NEPALI_EVENT_PRESETS: Array<{ titleEn: string; titleNe: string; dressCode: string }> = [
@@ -139,7 +145,12 @@ export function AdminStudio({ onNavigate }: AdminStudioProps) {
   const [authReady, setAuthReady] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
 
-  const [studioSection, setStudioSection] = useState<StudioSection>('invitations');
+  const [studioSection, setStudioSection] = useState<StudioSection>(() => {
+    if (typeof window === 'undefined') return 'invitations';
+    const tab = new URLSearchParams(window.location.search).get('tab');
+    if (tab === 'images' || tab === 'all-rsvps' || tab === 'platform') return tab;
+    return 'invitations';
+  });
   const [invitations, setInvitations] = useState<Invitation[]>([]);
   const [invSearch, setInvSearch] = useState('');
   const [invStatusFilter, setInvStatusFilter] = useState<'all' | InvitationStatus>('all');
@@ -531,6 +542,7 @@ export function AdminStudio({ onNavigate }: AdminStudioProps) {
       const uploaded = await uploadMediaFile(file, {
         allowVideo: target === 'gallery',
         allowAnyFile: true,
+        maxInlineChars: target === 'hero' || target === 'secondary' ? 95_000 : 360_000,
       });
       if (target === 'hero') {
         if (uploaded.mediaType !== 'image') {
@@ -799,6 +811,16 @@ export function AdminStudio({ onNavigate }: AdminStudioProps) {
               </button>
               <button
                 type="button"
+                onClick={() => setStudioSection('images')}
+                className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium transition ${
+                  studioSection === 'images' ? 'bg-white text-stone-900 shadow-xs' : 'text-stone-600 hover:text-stone-900'
+                }`}
+              >
+                <Images className="h-3 w-3" />
+                <span>Page Images</span>
+              </button>
+              <button
+                type="button"
                 onClick={() => setStudioSection('all-rsvps')}
                 className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium transition ${
                   studioSection === 'all-rsvps' ? 'bg-white text-stone-900 shadow-xs' : 'text-stone-600 hover:text-stone-900'
@@ -883,6 +905,27 @@ export function AdminStudio({ onNavigate }: AdminStudioProps) {
             currentUserEmail={user.email}
             onAddAdmin={handleAddAdmin}
             onRemoveAdmin={handleRemoveAdmin}
+          />
+        )}
+
+        {studioSection === 'images' && (
+          <SiteImagesManager
+            invitations={invitations}
+            currentUserUid={user.uid}
+            onInvitationSaved={(saved) => {
+              setInvitations((prev) => {
+                const exists = prev.some((i) => i.id === saved.id || i.slug === saved.slug);
+                return exists
+                  ? prev.map((i) => (i.id === saved.id || i.slug === saved.slug ? saved : i))
+                  : [saved, ...prev];
+              });
+              if (draft && (draft.id === saved.id || draft.slug === saved.slug)) {
+                setDraft(saved);
+              }
+            }}
+            onOpenPage={(slug) => onNavigate(`/i/${slug}`)}
+            onNotify={(msg) => setNotice(msg)}
+            onError={(msg) => setErrorMsg(msg)}
           />
         )}
 
@@ -1815,8 +1858,58 @@ export function AdminStudio({ onNavigate }: AdminStudioProps) {
                         ))}
                       </div>
 
+                      <p className="rounded-lg border border-amber-200 bg-amber-50/70 px-3.5 py-2 text-xs text-amber-950">
+                        Tip: Click <strong>Save Changes</strong> after editing the gallery above, or switch to the{' '}
+                        <button
+                          type="button"
+                          onClick={() => setStudioSection('images')}
+                          className="font-semibold underline underline-offset-2"
+                        >
+                          Page Images
+                        </button>{' '}
+                        tab to auto-replace AI-generated Hero, Venue, and Gallery images across every page immediately.
+                      </p>
+
                       <GuestUploadsManager
                         invitationId={draft.id}
+                        onSetAsHero={async (guestItem) => {
+                          setErrorMsg(null);
+                          try {
+                            const compactUrl = await ensureCompactImageUrl(guestItem.url, 95_000);
+                            const next: Invitation = {
+                              ...draft,
+                              hero: { ...draft.hero, heroImageUrl: compactUrl },
+                              updatedAt: new Date().toISOString(),
+                            };
+                            await saveInvitationToFirestore(next);
+                            setDraft(next);
+                            setInvitations((prev) =>
+                              prev.map((i) => (i.id === next.id ? next : i)),
+                            );
+                            setNotice('Set client photo as the live Hero Photograph on this page.');
+                          } catch (err) {
+                            setErrorMsg(err instanceof Error ? err.message : 'Could not update Hero photo.');
+                          }
+                        }}
+                        onSetAsSecondary={async (guestItem) => {
+                          setErrorMsg(null);
+                          try {
+                            const compactUrl = await ensureCompactImageUrl(guestItem.url, 95_000);
+                            const next: Invitation = {
+                              ...draft,
+                              hero: { ...draft.hero, secondaryImageUrl: compactUrl },
+                              updatedAt: new Date().toISOString(),
+                            };
+                            await saveInvitationToFirestore(next);
+                            setDraft(next);
+                            setInvitations((prev) =>
+                              prev.map((i) => (i.id === next.id ? next : i)),
+                            );
+                            setNotice('Set client photo as the live Venue / Secondary Photograph.');
+                          } catch (err) {
+                            setErrorMsg(err instanceof Error ? err.message : 'Could not update Venue photo.');
+                          }
+                        }}
                         onPromoteToGallery={(guestItem) => {
                           if (guestItem.mediaType === 'file') {
                             setNotice('Non-media files remain downloadable in Client & Guest Uploads.');

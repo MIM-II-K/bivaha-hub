@@ -18,6 +18,7 @@ interface GuestUploadModalProps {
   invitation: Invitation;
   open: boolean;
   onClose: () => void;
+  onUploaded?: (item: GuestUploadItem) => void;
   defaultUploaderName?: string;
   activeLanguage: ActiveLanguage;
 }
@@ -32,6 +33,7 @@ export function GuestUploadModal({
   invitation,
   open,
   onClose,
+  onUploaded,
   defaultUploaderName = '',
   activeLanguage,
 }: GuestUploadModalProps) {
@@ -82,6 +84,7 @@ export function GuestUploadModal({
       });
       setUploads((prev) => [saved, ...prev]);
       setLastSavedCount((c) => c + 1);
+      onUploaded?.(saved);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not save uploaded file.');
     }
@@ -224,7 +227,7 @@ export function GuestUploadModal({
                   >
                     <span className="inline-flex items-center gap-1.5 font-medium">
                       <Check className="h-4 w-4 text-emerald-700" />
-                      {lastSavedCount} {lastSavedCount === 1 ? 'file' : 'files'} uploaded successfully!
+                      {lastSavedCount} {lastSavedCount === 1 ? 'file' : 'files'} uploaded — photos &amp; videos now appear live on the page gallery!
                     </span>
                     <button
                       type="button"

@@ -1,0 +1,22 @@
+{
+  "inv-contemporary-nepali": [
+    {
+      "id": "gu-1797835413541-2cb57d",
+      "invitationId": "inv-contemporary-nepali",
+      "url": "/uploads/82fc621451d44f19b5dca6ab0dc0d69e.jpg",
+      "mediaType": "image",
+      "mimeType": "image/jpeg",
+      "originalName": "images.jpeg",
+      "sizeBytes": 33622,
+      "uploaderName": "Wedding Guest",
+      "caption": {
+        "en": "",
+        "ne": ""
+      },
+      "status": "approved",
+      "sortOrder": 1,
+      "createdAt": "2026-12-21T06:43:33.541Z",
+      "updatedAt": "2026-12-21T06:43:33.541Z"
+    }
+  ]
+}

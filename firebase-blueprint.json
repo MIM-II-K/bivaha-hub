@@ -118,6 +118,28 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "brandName", "heroTitle", "showShowcaseCatalog", "allowPublicShareButton", "updatedAt"]
+    },
+    "GuestUpload": {
+      "title": "GuestUpload",
+      "description": "Client or guest uploaded photo, video, or downloadable file metadata belonging to an invitation.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 2, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "invitationId": { "type": "string", "minLength": 2, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "url": { "type": "string", "minLength": 1, "maxLength": 500000 },
+        "mediaType": { "type": "string", "enum": ["image", "video", "file"] },
+        "mimeType": { "type": "string", "maxLength": 100 },
+        "originalName": { "type": "string", "maxLength": 160 },
+        "sizeBytes": { "type": "number" },
+        "uploaderName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "captionEn": { "type": "string", "maxLength": 240 },
+        "captionNe": { "type": "string", "maxLength": 240 },
+        "status": { "type": "string", "enum": ["approved", "pending", "hidden"] },
+        "sortOrder": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "invitationId", "url", "mediaType", "uploaderName", "status", "sortOrder", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -132,6 +154,10 @@
     "/invitations/{invitationId}/gallery/{itemId}": {
       "schema": { "$ref": "#/entities/GalleryItem" },
       "description": "Ordered gallery items under an invitation."
+    },
+    "/invitations/{invitationId}/guestUploads/{uploadId}": {
+      "schema": { "$ref": "#/entities/GuestUpload" },
+      "description": "Client and guest uploads. Public may read approved items and create new items on published invitations; admins manage editing, status, and deletion."
     },
     "/invitations/{invitationId}/rsvps/{rsvpId}": {
       "schema": { "$ref": "#/entities/RsvpResponse" },

@@ -522,7 +522,7 @@ export async function deleteInvitationFromFirestore(invitationId: string): Promi
   const docPath = `${INVITATIONS_COL}/${invitationId}`;
   try {
     // Clean up child subcollections before deleting the parent invitation
-    for (const sub of ['events', 'gallery', 'rsvps']) {
+    for (const sub of ['events', 'gallery', 'guestUploads', 'rsvps']) {
       const snap = await getDocs(collection(db, `${docPath}/${sub}`));
       for (const child of snap.docs) {
         await deleteDoc(child.ref);

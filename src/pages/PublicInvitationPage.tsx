@@ -1,8 +1,10 @@
-import { useEffect, useState } from 'react';
-import { ArrowLeft, ImagePlus, QrCode, ShieldAlert } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { ArrowLeft, ImagePlus, Images, QrCode, ShieldAlert } from 'lucide-react';
 import { GuestUploadModal } from '../components/shared/GuestUploadModal';
 import { ShareAndQrModal } from '../components/shared/ShareAndQrModal';
+import { listGuestUploads } from '../services/mediaUpload';
 import {
+  checkIsCurrentUserAdmin,
   DEFAULT_PLATFORM_SETTINGS,
   getPublishedInvitationBySlug,
   submitPublicRsvp,
@@ -15,6 +17,8 @@ import type {
   RsvpDraftInput,
   ThemeId,
 } from '../types/invitation';
+import type { GuestUploadItem } from '../utils/mediaValidation';
+import { mergeApprovedUploadsIntoGallery } from '../utils/showcaseAssets';
 
 interface PublicInvitationPageProps {
   slug: string;
@@ -30,9 +34,11 @@ function updateMetaTag(selector: string, content: string) {
 
 export function PublicInvitationPage({ slug, onNavigate }: PublicInvitationPageProps) {
   const [invitation, setInvitation] = useState<Invitation | null>(null);
+  const [guestUploads, setGuestUploads] = useState<GuestUploadItem[]>([]);
   const [settings, setSettings] = useState<PlatformSettings>(DEFAULT_PLATFORM_SETTINGS);
   const [isFirestoreBacked, setIsFirestoreBacked] = useState(false);
   const [isAdminPreview, setIsAdminPreview] = useState(false);
+  const [isSignedInAdmin, setIsSignedInAdmin] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [activeLanguage, setActiveLanguage] = useState<ActiveLanguage>('bilingual');
@@ -50,6 +56,7 @@ export function PublicInvitationPage({ slug, onNavigate }: PublicInvitationPageP
     let active = true;
     setLoading(true);
     setError(null);
+    setGuestUploads([]);
 
     getPublishedInvitationBySlug(slug)
       .then((res) => {
@@ -68,6 +75,23 @@ export function PublicInvitationPage({ slug, onNavigate }: PublicInvitationPageP
           updateMetaTag('meta[name="description"]', desc);
           updateMetaTag('meta[property="og:title"]', title);
           updateMetaTag('meta[property="og:description"]', desc);
+
+          // Load approved guest/client photo & video uploads to show live in the page gallery
+          listGuestUploads(res.invitation.id, false)
+            .then((items) => {
+              if (active) setGuestUploads(items);
+            })
+            .catch(() => {
+              if (active) setGuestUploads([]);
+            });
+
+          checkIsCurrentUserAdmin()
+            .then((flag) => {
+              if (active) setIsSignedInAdmin(flag);
+            })
+            .catch(() => {
+              if (active) setIsSignedInAdmin(false);
+            });
         }
       })
       .catch((err) => {
@@ -83,6 +107,17 @@ export function PublicInvitationPage({ slug, onNavigate }: PublicInvitationPageP
     };
   }, [slug, langParam]);
 
+  const effectiveInvitation = useMemo(() => {
+    if (!invitation) return null;
+    const mergedGallery = mergeApprovedUploadsIntoGallery(
+      invitation.gallery,
+      guestUploads,
+      invitation.id,
+    );
+    if (mergedGallery === invitation.gallery) return invitation;
+    return { ...invitation, gallery: mergedGallery };
+  }, [invitation, guestUploads]);
+
   if (loading) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-[#FAF8F4] text-stone-700">
@@ -94,7 +129,7 @@ export function PublicInvitationPage({ slug, onNavigate }: PublicInvitationPageP
     );
   }
 
-  if (error || !invitation) {
+  if (error || !effectiveInvitation) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-[#FAF8F4] px-6 text-stone-900">
         <div className="max-w-md rounded-xl border border-stone-200 bg-white p-8 text-center">
@@ -115,16 +150,16 @@ export function PublicInvitationPage({ slug, onNavigate }: PublicInvitationPageP
     );
   }
 
-  const effectiveThemeId = themeOverride || invitation.themeId;
+  const effectiveThemeId = themeOverride || effectiveInvitation.themeId;
   const ThemeComponent = getThemeComponent(effectiveThemeId);
 
   const matchedGuestLink = guestTokenParam
-    ? invitation.guestLinks.find((g) => g.token === guestTokenParam)
+    ? effectiveInvitation.guestLinks.find((g) => g.token === guestTokenParam)
     : undefined;
   const resolvedGuestName = guestNameParam || matchedGuestLink?.guestName;
 
   const handleRsvp = (draft: RsvpDraftInput) =>
-    submitPublicRsvp(invitation, draft, isFirestoreBacked);
+    submitPublicRsvp(effectiveInvitation, draft, isFirestoreBacked);
 
   return (
     <div className="relative">
@@ -135,20 +170,20 @@ export function PublicInvitationPage({ slug, onNavigate }: PublicInvitationPageP
         >
           <span className="inline-flex items-center gap-1.5 font-medium">
             <ShieldAlert className="h-3.5 w-3.5" />
-            Admin Preview — This invitation is currently {invitation.status} and hidden from public guests.
+            Admin Preview — This invitation is currently {effectiveInvitation.status} and hidden from public guests.
           </span>
           <button
             type="button"
-            onClick={() => onNavigate('/admin')}
+            onClick={() => onNavigate('/admin?tab=images')}
             className="rounded border border-amber-200/50 px-2.5 py-0.5 text-[11px] font-semibold hover:bg-amber-800"
           >
-            Open Admin Studio
+            Edit Page Photos
           </button>
         </div>
       )}
 
       <ThemeComponent
-        invitation={invitation}
+        invitation={effectiveInvitation}
         activeLanguage={activeLanguage}
         onChangeLanguage={setActiveLanguage}
         guestNameParam={resolvedGuestName}
@@ -156,7 +191,19 @@ export function PublicInvitationPage({ slug, onNavigate }: PublicInvitationPageP
         onSubmitRsvp={handleRsvp}
       />
 
-      <div className="fixed bottom-4 right-4 z-40 flex items-center gap-2">
+      <div className="fixed bottom-4 right-4 z-40 flex flex-wrap items-center justify-end gap-2">
+        {isSignedInAdmin && (
+          <button
+            type="button"
+            onClick={() => onNavigate('/admin?tab=images')}
+            aria-label="Edit hero, venue, and gallery images in Admin Studio"
+            className="inline-flex items-center gap-1.5 rounded-full border border-stone-300/80 bg-stone-900/90 px-3.5 py-2 text-xs font-medium text-white shadow-md backdrop-blur-sm transition hover:bg-stone-950 hover:shadow-lg"
+          >
+            <Images className="h-3.5 w-3.5" />
+            <span>Edit Photos</span>
+          </button>
+        )}
+
         <button
           type="button"
           onClick={() => setUploadOpen(true)}
@@ -181,16 +228,22 @@ export function PublicInvitationPage({ slug, onNavigate }: PublicInvitationPageP
       </div>
 
       <GuestUploadModal
-        invitation={invitation}
+        invitation={effectiveInvitation}
         open={uploadOpen}
         onClose={() => setUploadOpen(false)}
+        onUploaded={(savedItem) => {
+          setGuestUploads((prev) => [
+            savedItem,
+            ...prev.filter((u) => u.id !== savedItem.id),
+          ]);
+        }}
         defaultUploaderName={resolvedGuestName || ''}
         activeLanguage={activeLanguage}
       />
 
       {settings.allowPublicShareButton && (
         <ShareAndQrModal
-          invitation={invitation}
+          invitation={effectiveInvitation}
           open={qrOpen}
           onClose={() => setQrOpen(false)}
           initialGuestName={resolvedGuestName}
