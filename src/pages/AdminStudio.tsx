@@ -39,11 +39,14 @@ import {
   updateRsvpInFirestore,
 } from '../services/repository';
 import { ShareAndQrModal } from '../components/shared/ShareAndQrModal';
+import { MediaDropzone } from '../components/shared/MediaDropzone';
 import { ShareGuestsPanel } from '../components/admin/ShareGuestsPanel';
 import { PlatformControlPanel } from '../components/admin/PlatformControlPanel';
 import { AllRsvpsPanel, type MasterRsvpRow } from '../components/admin/AllRsvpsPanel';
 import { StoryTabPanel } from '../components/admin/StoryTabPanel';
 import { VenueSettingsTabPanel } from '../components/admin/VenueSettingsTabPanel';
+import { GuestUploadsManager } from '../components/admin/GuestUploadsManager';
+import { uploadMediaFile } from '../services/mediaUpload';
 import { getThemeComponent } from '../themes/registry';
 import type {
   ActiveLanguage,
@@ -250,11 +253,16 @@ export function AdminStudio({ onNavigate }: AdminStudioProps) {
       await signInAdminWithGoogle();
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Sign-in failed.';
-      setAuthError(
-        message.includes('popup-blocked')
-          ? 'Popup was blocked by the browser. Allow popups for this site and try again.'
-          : message,
-      );
+      if (message.includes('unauthorized-domain')) {
+        const host = typeof window !== 'undefined' ? window.location.hostname : '';
+        setAuthError(
+          `UNAUTHORIZED_DOMAIN:${host}`,
+        );
+      } else if (message.includes('popup-blocked')) {
+        setAuthError('Popup was blocked by the browser. Allow popups for this site and try again.');
+      } else {
+        setAuthError(message);
+      }
     }
   };
 
@@ -513,29 +521,42 @@ export function AdminStudio({ onNavigate }: AdminStudioProps) {
   const handleUploadImage = async (
     e: React.ChangeEvent<HTMLInputElement>,
     target: 'gallery' | 'hero' | 'secondary',
+    replaceGalleryIndex?: number,
   ) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file || !draft) return;
+    setErrorMsg(null);
     try {
-      const dataUrl = await compressImageFile(file);
+      const uploaded = await uploadMediaFile(file, {
+        allowVideo: target === 'gallery',
+      });
       if (target === 'hero') {
-        setDraft({ ...draft, hero: { ...draft.hero, heroImageUrl: dataUrl } });
+        setDraft({ ...draft, hero: { ...draft.hero, heroImageUrl: uploaded.url } });
       } else if (target === 'secondary') {
-        setDraft({ ...draft, hero: { ...draft.hero, secondaryImageUrl: dataUrl } });
+        setDraft({ ...draft, hero: { ...draft.hero, secondaryImageUrl: uploaded.url } });
+      } else if (replaceGalleryIndex !== undefined) {
+        const next = [...draft.gallery];
+        next[replaceGalleryIndex] = {
+          ...next[replaceGalleryIndex],
+          url: uploaded.url,
+          mediaType: uploaded.mediaType,
+        };
+        setDraft({ ...draft, gallery: next });
       } else {
         const item: GalleryItem = {
-          id: `gal-${Date.now()}`,
+          id: `gal-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
           invitationId: draft.id,
-          url: dataUrl,
-          mediaType: 'image',
+          url: uploaded.url,
+          mediaType: uploaded.mediaType,
           caption: { en: file.name.replace(/\.[^.]+$/, ''), ne: '' },
           sortOrder: draft.gallery.length + 1,
         };
         setDraft({ ...draft, gallery: [...draft.gallery, item] });
       }
-      setNotice('Image loaded. Click Save Changes to persist it.');
+      setNotice('Media uploaded from device. Click Save Changes to persist it.');
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Image upload failed.');
+      setErrorMsg(err instanceof Error ? err.message : 'Media upload failed.');
     }
   };
 
@@ -615,11 +636,42 @@ export function AdminStudio({ onNavigate }: AdminStudioProps) {
             personalized QR link, private RSVP dashboard, and global platform setting.
           </p>
 
-          {authError && (
+          {authError && authError.startsWith('UNAUTHORIZED_DOMAIN:') ? (
+            <div role="alert" className="mt-4 space-y-2 rounded-lg border border-amber-300 bg-amber-50 p-3.5 text-xs text-amber-950">
+              <p className="font-semibold">This domain needs to be authorized in Firebase Auth.</p>
+              <p className="leading-relaxed">
+                Add this hostname under <strong>Authentication → Settings → Authorized domains</strong> in your Firebase Console:
+              </p>
+              <div className="flex items-center gap-2">
+                <code className="flex-1 truncate rounded bg-white px-2 py-1 font-mono-tabular text-[11px] border border-amber-200">
+                  {authError.replace('UNAUTHORIZED_DOMAIN:', '')}
+                </code>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const host = authError.replace('UNAUTHORIZED_DOMAIN:', '');
+                    navigator.clipboard?.writeText(host).catch(() => {});
+                  }}
+                  className="shrink-0 rounded border border-amber-300 bg-white px-2 py-1 text-[11px] font-medium hover:bg-amber-100"
+                >
+                  Copy
+                </button>
+              </div>
+              <a
+                href="https://console.firebase.google.com/project/gen-lang-client-0362739042/authentication/settings"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 font-semibold text-[#7E1D1B] underline underline-offset-2"
+              >
+                Open Firebase Authentication Settings
+                <ExternalLink className="h-3 w-3" />
+              </a>
+            </div>
+          ) : authError ? (
             <p role="alert" className="mt-4 rounded-lg bg-rose-50 p-3 text-xs text-rose-800">
               {authError}
             </p>
-          )}
+          ) : null}
 
           <button
             type="button"
@@ -1540,14 +1592,36 @@ export function AdminStudio({ onNavigate }: AdminStudioProps) {
                     </div>
                   )}
 
-                  {/* Tab 4: Gallery Manager */}
+                  {/* Tab 4: Gallery Manager + Client/Guest Uploads */}
                   {activeTab === 'gallery' && (
-                    <div className="space-y-5 p-6">
-                      <div className="flex flex-wrap items-center gap-2.5">
+                    <div className="space-y-6 p-6">
+                      <MediaDropzone
+                        allowVideo
+                        multiple
+                        onUploaded={(uploaded) => {
+                          setDraft((prev) => {
+                            if (!prev) return prev;
+                            const item: GalleryItem = {
+                              id: `gal-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+                              invitationId: prev.id,
+                              url: uploaded.url,
+                              mediaType: uploaded.mediaType,
+                              caption: { en: uploaded.originalName.replace(/\.[^.]+$/, ''), ne: '' },
+                              sortOrder: prev.gallery.length + 1,
+                            };
+                            return { ...prev, gallery: [...prev.gallery, item] };
+                          });
+                          setNotice('Media uploaded to server. Click Save Changes to publish to the gallery.');
+                        }}
+                        label="Drag & drop photos or videos from your device to add to the official gallery"
+                        hint="JPG, PNG, WebP, GIF (max 15 MB) · MP4, WebM, MOV (max 50 MB) · Multiple files supported"
+                      />
+
+                      <div className="flex flex-wrap items-center gap-2.5 border-t border-stone-200 pt-4">
                         <input
                           value={newGalleryUrl}
                           onChange={(e) => setNewGalleryUrl(e.target.value)}
-                          placeholder="Paste image or video URL..."
+                          placeholder="Or paste an external image/video URL..."
                           className="flex-1 min-w-[220px] rounded-lg border border-stone-300 px-3 py-2 text-sm"
                         />
                         <select
@@ -1566,24 +1640,20 @@ export function AdminStudio({ onNavigate }: AdminStudioProps) {
                         >
                           Add URL
                         </button>
-                        <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-stone-300 px-4 py-2 text-xs font-medium hover:bg-stone-50">
-                          <Upload className="h-3.5 w-3.5" />
-                          <span>Upload Photo</span>
-                          <input
-                            type="file"
-                            accept="image/*"
-                            onChange={(e) => handleUploadImage(e, 'gallery')}
-                            className="sr-only"
-                          />
-                        </label>
                       </div>
 
                       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                         {draft.gallery.map((item, idx) => (
                           <div key={item.id} className="space-y-2 rounded-lg border border-stone-200 p-3">
-                            <div className="aspect-[4/3] overflow-hidden rounded bg-stone-100">
+                            <div className="aspect-[4/3] overflow-hidden rounded bg-stone-900">
                               {item.mediaType === 'video' ? (
-                                <video src={item.url} muted playsInline className="h-full w-full object-cover" />
+                                <video
+                                  src={item.url}
+                                  controls
+                                  playsInline
+                                  preload="metadata"
+                                  className="h-full w-full object-cover"
+                                />
                               ) : (
                                 <img
                                   src={item.url}
@@ -1592,6 +1662,34 @@ export function AdminStudio({ onNavigate }: AdminStudioProps) {
                                   className="h-full w-full object-cover"
                                 />
                               )}
+                            </div>
+                            <div className="flex items-center justify-between gap-2">
+                              <select
+                                aria-label={`Media type for item ${idx + 1}`}
+                                value={item.mediaType}
+                                onChange={(e) => {
+                                  const next = [...draft.gallery];
+                                  next[idx] = {
+                                    ...item,
+                                    mediaType: e.target.value as 'image' | 'video',
+                                  };
+                                  setDraft({ ...draft, gallery: next });
+                                }}
+                                className="rounded border border-stone-200 px-2 py-0.5 text-[11px]"
+                              >
+                                <option value="image">Image</option>
+                                <option value="video">Video</option>
+                              </select>
+                              <label className="inline-flex cursor-pointer items-center gap-1 rounded border border-stone-300 bg-stone-50 px-2 py-0.5 text-[11px] font-medium text-stone-700 hover:bg-stone-100">
+                                <Upload className="h-3 w-3" />
+                                <span>Replace</span>
+                                <input
+                                  type="file"
+                                  accept="image/*,video/*"
+                                  onChange={(e) => handleUploadImage(e, 'gallery', idx)}
+                                  className="sr-only"
+                                />
+                              </label>
                             </div>
                             <input
                               aria-label="Caption English"
@@ -1651,6 +1749,30 @@ export function AdminStudio({ onNavigate }: AdminStudioProps) {
                           </div>
                         ))}
                       </div>
+
+                      <GuestUploadsManager
+                        invitationId={draft.id}
+                        onPromoteToGallery={(guestItem) => {
+                          setDraft((prev) => {
+                            if (!prev) return prev;
+                            const nextItem: GalleryItem = {
+                              id: `gal-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+                              invitationId: prev.id,
+                              url: guestItem.url,
+                              mediaType: guestItem.mediaType,
+                              caption: {
+                                en: guestItem.caption.en || `Shared by ${guestItem.uploaderName}`,
+                                ne: guestItem.caption.ne,
+                              },
+                              sortOrder: prev.gallery.length + 1,
+                            };
+                            return { ...prev, gallery: [...prev.gallery, nextItem] };
+                          });
+                          setNotice('Added client upload to main gallery. Click Save Changes to persist.');
+                        }}
+                        onNotify={(msg) => setNotice(msg)}
+                        onError={(msg) => setErrorMsg(msg)}
+                      />
                     </div>
                   )}
 

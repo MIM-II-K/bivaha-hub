@@ -1,0 +1,295 @@
+import { useEffect, useState } from 'react';
+import { Check, Film, Images, Upload, X } from 'lucide-react';
+import {
+  createGuestUploadRecord,
+  listGuestUploads,
+  type UploadedMediaResult,
+} from '../../services/mediaUpload';
+import type { ActiveLanguage, GalleryItem, Invitation } from '../../types/invitation';
+import type { GuestUploadItem } from '../../utils/mediaValidation';
+import { AccessibleLightbox } from './AccessibleLightbox';
+import { MediaDropzone } from './MediaDropzone';
+
+interface GuestUploadModalProps {
+  invitation: Invitation;
+  open: boolean;
+  onClose: () => void;
+  defaultUploaderName?: string;
+  activeLanguage: ActiveLanguage;
+}
+
+export function GuestUploadModal({
+  invitation,
+  open,
+  onClose,
+  defaultUploaderName = '',
+  activeLanguage,
+}: GuestUploadModalProps) {
+  const [tab, setTab] = useState<'upload' | 'moments'>('upload');
+  const [uploaderName, setUploaderName] = useState(defaultUploaderName);
+  const [caption, setCaption] = useState('');
+  const [uploads, setUploads] = useState<GuestUploadItem[]>([]);
+  const [loadingList, setLoadingList] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [lastSavedCount, setLastSavedCount] = useState(0);
+  const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
+
+  useEffect(() => {
+    setUploaderName(defaultUploaderName);
+  }, [defaultUploaderName]);
+
+  useEffect(() => {
+    if (!open) return;
+    setError(null);
+    setLastSavedCount(0);
+    setLoadingList(true);
+    listGuestUploads(invitation.id, false)
+      .then(setUploads)
+      .catch(() => setUploads([]))
+      .finally(() => setLoadingList(false));
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && lightboxIndex === null) onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, invitation.id, onClose, lightboxIndex]);
+
+  if (!open) return null;
+
+  const handleUploaded = async (result: UploadedMediaResult) => {
+    setError(null);
+    try {
+      const saved = await createGuestUploadRecord(invitation.id, {
+        url: result.url,
+        mediaType: result.mediaType,
+        mimeType: result.mimeType,
+        sizeBytes: result.sizeBytes,
+        uploaderName: uploaderName.trim() || 'Wedding Guest',
+        captionEn: caption.trim(),
+        captionNe: '',
+      });
+      setUploads((prev) => [saved, ...prev]);
+      setLastSavedCount((c) => c + 1);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not save uploaded moment.');
+    }
+  };
+
+  const lightboxItems: GalleryItem[] = uploads.map((u) => ({
+    id: u.id,
+    invitationId: u.invitationId,
+    url: u.url,
+    mediaType: u.mediaType,
+    caption: {
+      en: [u.caption.en, u.uploaderName ? `Shared by ${u.uploaderName}` : '']
+        .filter(Boolean)
+        .join(' — '),
+      ne: u.caption.ne,
+    },
+    sortOrder: u.sortOrder,
+  }));
+
+  return (
+    <>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Upload photos and videos"
+        className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
+        onClick={onClose}
+      >
+        <div
+          className="w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden rounded-xl border border-stone-200 bg-white text-stone-900 shadow-xl"
+          onClick={(e) => e.stopPropagation()}
+        >
+          {/* Header */}
+          <div className="flex items-start justify-between gap-4 border-b border-stone-200 px-6 py-4">
+            <div>
+              <h3 className="font-cormorant text-2xl font-semibold text-stone-900">
+                Share Photos &amp; Videos
+              </h3>
+              <p className="mt-0.5 text-xs text-stone-500">
+                {invitation.couple.partner1.en} &amp; {invitation.couple.partner2.en} — Upload directly from your phone or computer.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close upload modal"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-stone-200 text-stone-600 hover:bg-stone-100"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+
+          {/* Mode Tabs */}
+          <div className="flex items-center gap-2 border-b border-stone-200 bg-stone-50 px-6 py-2.5">
+            <button
+              type="button"
+              onClick={() => setTab('upload')}
+              className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition ${
+                tab === 'upload'
+                  ? 'bg-stone-900 text-white'
+                  : 'text-stone-600 hover:bg-stone-200/70'
+              }`}
+            >
+              <Upload className="h-3.5 w-3.5" />
+              <span>Upload from Device</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setTab('moments')}
+              className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition ${
+                tab === 'moments'
+                  ? 'bg-stone-900 text-white'
+                  : 'text-stone-600 hover:bg-stone-200/70'
+              }`}
+            >
+              <Images className="h-3.5 w-3.5" />
+              <span>Shared Moments ({uploads.length})</span>
+            </button>
+          </div>
+
+          {/* Content */}
+          <div className="flex-1 overflow-y-auto p-6">
+            {tab === 'upload' ? (
+              <div className="space-y-4">
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div>
+                    <label htmlFor="guest-upload-name" className="block text-xs font-medium text-stone-700">
+                      Your Name (optional)
+                    </label>
+                    <input
+                      id="guest-upload-name"
+                      type="text"
+                      value={uploaderName}
+                      onChange={(e) => setUploaderName(e.target.value)}
+                      placeholder="e.g., Shrestha Family"
+                      className="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 text-sm focus:border-stone-900 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="guest-upload-caption" className="block text-xs font-medium text-stone-700">
+                      Caption or Blessing (optional)
+                    </label>
+                    <input
+                      id="guest-upload-caption"
+                      type="text"
+                      value={caption}
+                      onChange={(e) => setCaption(e.target.value)}
+                      placeholder="e.g., Best wishes from Patan!"
+                      className="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 text-sm focus:border-stone-900 focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                <MediaDropzone
+                  allowVideo
+                  multiple
+                  onUploaded={handleUploaded}
+                  label="Tap to choose photos/videos from your device, or drag & drop here"
+                  hint="Supports JPG, PNG, WebP, GIF (max 15 MB) and MP4, WebM, MOV videos (max 50 MB). Upload multiple files at once."
+                />
+
+                {error && (
+                  <p role="alert" className="rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-800">
+                    {error}
+                  </p>
+                )}
+
+                {lastSavedCount > 0 && (
+                  <div
+                    role="status"
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs text-emerald-900"
+                  >
+                    <span className="inline-flex items-center gap-1.5 font-medium">
+                      <Check className="h-4 w-4 text-emerald-700" />
+                      {lastSavedCount} {lastSavedCount === 1 ? 'memory' : 'memories'} uploaded successfully!
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setTab('moments')}
+                      className="font-semibold underline underline-offset-2"
+                    >
+                      View Shared Moments
+                    </button>
+                  </div>
+                )}
+              </div>
+            ) : loadingList ? (
+              <div className="py-12 text-center text-xs text-stone-500">
+                Loading shared photos &amp; videos...
+              </div>
+            ) : uploads.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-stone-300 p-10 text-center">
+                <p className="text-sm font-medium text-stone-700">No shared moments yet</p>
+                <p className="mt-1 text-xs text-stone-500">
+                  Be the first to share a photo or short video for the couple!
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setTab('upload')}
+                  className="mt-4 rounded-lg bg-[#7E1D1B] px-4 py-2 text-xs font-semibold text-white hover:bg-[#641513]"
+                >
+                  Upload Photo or Video
+                </button>
+              </div>
+            ) : (
+              <div className="grid gap-4 sm:grid-cols-2 md:grid-cols-3">
+                {uploads.map((item, idx) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => setLightboxIndex(idx)}
+                    className="group overflow-hidden rounded-lg border border-stone-200 bg-stone-50 text-left transition hover:border-stone-400"
+                  >
+                    <div className="relative aspect-[4/3] w-full overflow-hidden bg-stone-900">
+                      {item.mediaType === 'video' ? (
+                        <>
+                          <video
+                            src={item.url}
+                            muted
+                            playsInline
+                            preload="metadata"
+                            className="h-full w-full object-cover"
+                          />
+                          <span className="absolute right-2 top-2 inline-flex items-center gap-1 rounded bg-black/70 px-1.5 py-0.5 text-[10px] font-medium text-white">
+                            <Film className="h-3 w-3" /> Video
+                          </span>
+                        </>
+                      ) : (
+                        <img
+                          src={item.url}
+                          alt={item.caption.en || `Uploaded by ${item.uploaderName}`}
+                          referrerPolicy="no-referrer"
+                          className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+                        />
+                      )}
+                    </div>
+                    <div className="p-2.5">
+                      <p className="truncate text-xs font-semibold text-stone-900">
+                        {item.caption.en || item.uploaderName}
+                      </p>
+                      <p className="mt-0.5 truncate text-[11px] text-stone-500">
+                        By {item.uploaderName}
+                      </p>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+
+      <AccessibleLightbox
+        items={lightboxItems}
+        activeIndex={lightboxIndex}
+        activeLanguage={activeLanguage}
+        onClose={() => setLightboxIndex(null)}
+        onNavigate={(next) => setLightboxIndex(next)}
+      />
+    </>
+  );
+}

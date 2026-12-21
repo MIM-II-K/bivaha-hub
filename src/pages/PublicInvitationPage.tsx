@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { ArrowLeft, QrCode, ShieldAlert } from 'lucide-react';
+import { ArrowLeft, ImagePlus, QrCode, ShieldAlert } from 'lucide-react';
+import { GuestUploadModal } from '../components/shared/GuestUploadModal';
 import { ShareAndQrModal } from '../components/shared/ShareAndQrModal';
 import {
   DEFAULT_PLATFORM_SETTINGS,
@@ -36,6 +37,7 @@ export function PublicInvitationPage({ slug, onNavigate }: PublicInvitationPageP
   const [error, setError] = useState<string | null>(null);
   const [activeLanguage, setActiveLanguage] = useState<ActiveLanguage>('bilingual');
   const [qrOpen, setQrOpen] = useState(false);
+  const [uploadOpen, setUploadOpen] = useState(false);
 
   const searchParams =
     typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : new URLSearchParams();
@@ -154,26 +156,46 @@ export function PublicInvitationPage({ slug, onNavigate }: PublicInvitationPageP
         onSubmitRsvp={handleRsvp}
       />
 
-      {settings.allowPublicShareButton && (
-        <>
+      <div className="fixed bottom-4 right-4 z-40 flex items-center gap-2">
+        <button
+          type="button"
+          onClick={() => setUploadOpen(true)}
+          aria-label="Upload photos or videos from your device"
+          className="inline-flex items-center gap-1.5 rounded-full border border-[#7E1D1B]/30 bg-[#7E1D1B] px-3.5 py-2 text-xs font-medium text-white shadow-md transition hover:bg-[#641513] hover:shadow-lg"
+        >
+          <ImagePlus className="h-3.5 w-3.5" />
+          <span>Upload Media</span>
+        </button>
+
+        {settings.allowPublicShareButton && (
           <button
             type="button"
             onClick={() => setQrOpen(true)}
             aria-label="Share invitation and open QR code"
-            className="fixed bottom-4 right-4 z-40 inline-flex items-center gap-1.5 rounded-full border border-stone-300/80 bg-white/95 px-3.5 py-2 text-xs font-medium text-stone-900 shadow-md backdrop-blur-sm transition hover:bg-white hover:shadow-lg"
+            className="inline-flex items-center gap-1.5 rounded-full border border-stone-300/80 bg-white/95 px-3.5 py-2 text-xs font-medium text-stone-900 shadow-md backdrop-blur-sm transition hover:bg-white hover:shadow-lg"
           >
             <QrCode className="h-3.5 w-3.5" />
             <span>QR &amp; Share</span>
           </button>
+        )}
+      </div>
 
-          <ShareAndQrModal
-            invitation={invitation}
-            open={qrOpen}
-            onClose={() => setQrOpen(false)}
-            initialGuestName={resolvedGuestName}
-            initialGuestToken={guestTokenParam}
-          />
-        </>
+      <GuestUploadModal
+        invitation={invitation}
+        open={uploadOpen}
+        onClose={() => setUploadOpen(false)}
+        defaultUploaderName={resolvedGuestName || ''}
+        activeLanguage={activeLanguage}
+      />
+
+      {settings.allowPublicShareButton && (
+        <ShareAndQrModal
+          invitation={invitation}
+          open={qrOpen}
+          onClose={() => setQrOpen(false)}
+          initialGuestName={resolvedGuestName}
+          initialGuestToken={guestTokenParam}
+        />
       )}
     </div>
   );
