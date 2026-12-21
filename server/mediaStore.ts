@@ -33,7 +33,7 @@ export function writeGuestUploadsStore(store: Record<string, GuestUploadItem[]>)
 export function safeUnlinkUploadedFile(url: string, store: Record<string, GuestUploadItem[]>): void {
   if (!url.startsWith('/uploads/')) return;
   const filename = url.replace('/uploads/', '');
-  if (!/^[a-zA-Z0-9_-]+\.(jpg|png|webp|gif|mp4|webm|mov)$/.test(filename)) return;
+  if (!/^[a-zA-Z0-9_-]+\.[a-z0-9]{1,10}$/.test(filename)) return;
 
   // Do not delete if still referenced by another upload record
   for (const list of Object.values(store)) {

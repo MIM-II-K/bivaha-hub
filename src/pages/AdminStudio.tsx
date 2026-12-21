@@ -46,7 +46,7 @@ import { AllRsvpsPanel, type MasterRsvpRow } from '../components/admin/AllRsvpsP
 import { StoryTabPanel } from '../components/admin/StoryTabPanel';
 import { VenueSettingsTabPanel } from '../components/admin/VenueSettingsTabPanel';
 import { GuestUploadsManager } from '../components/admin/GuestUploadsManager';
-import { uploadMediaFile } from '../services/mediaUpload';
+import { createGuestUploadRecord, uploadMediaFile } from '../services/mediaUpload';
 import { getThemeComponent } from '../themes/registry';
 import type {
   ActiveLanguage,
@@ -530,12 +530,52 @@ export function AdminStudio({ onNavigate }: AdminStudioProps) {
     try {
       const uploaded = await uploadMediaFile(file, {
         allowVideo: target === 'gallery',
+        allowAnyFile: true,
       });
       if (target === 'hero') {
+        if (uploaded.mediaType !== 'image') {
+          await createGuestUploadRecord(draft.id, {
+            url: uploaded.url,
+            mediaType: uploaded.mediaType,
+            mimeType: uploaded.mimeType,
+            originalName: uploaded.originalName,
+            sizeBytes: uploaded.sizeBytes,
+            uploaderName: 'Admin',
+            captionEn: uploaded.originalName,
+          });
+          setNotice('File saved under Client & Guest Uploads (Hero slot expects a photo).');
+          return;
+        }
         setDraft({ ...draft, hero: { ...draft.hero, heroImageUrl: uploaded.url } });
       } else if (target === 'secondary') {
+        if (uploaded.mediaType !== 'image') {
+          await createGuestUploadRecord(draft.id, {
+            url: uploaded.url,
+            mediaType: uploaded.mediaType,
+            mimeType: uploaded.mimeType,
+            originalName: uploaded.originalName,
+            sizeBytes: uploaded.sizeBytes,
+            uploaderName: 'Admin',
+            captionEn: uploaded.originalName,
+          });
+          setNotice('File saved under Client & Guest Uploads (Secondary slot expects a photo).');
+          return;
+        }
         setDraft({ ...draft, hero: { ...draft.hero, secondaryImageUrl: uploaded.url } });
       } else if (replaceGalleryIndex !== undefined) {
+        if (uploaded.mediaType === 'file') {
+          await createGuestUploadRecord(draft.id, {
+            url: uploaded.url,
+            mediaType: uploaded.mediaType,
+            mimeType: uploaded.mimeType,
+            originalName: uploaded.originalName,
+            sizeBytes: uploaded.sizeBytes,
+            uploaderName: 'Admin',
+            captionEn: uploaded.originalName,
+          });
+          setNotice('Non-media file saved under Client & Guest Uploads below.');
+          return;
+        }
         const next = [...draft.gallery];
         next[replaceGalleryIndex] = {
           ...next[replaceGalleryIndex],
@@ -543,6 +583,18 @@ export function AdminStudio({ onNavigate }: AdminStudioProps) {
           mediaType: uploaded.mediaType,
         };
         setDraft({ ...draft, gallery: next });
+      } else if (uploaded.mediaType === 'file') {
+        await createGuestUploadRecord(draft.id, {
+          url: uploaded.url,
+          mediaType: uploaded.mediaType,
+          mimeType: uploaded.mimeType,
+          originalName: uploaded.originalName,
+          sizeBytes: uploaded.sizeBytes,
+          uploaderName: 'Admin',
+          captionEn: uploaded.originalName,
+        });
+        setNotice('File saved under Client & Guest Uploads below.');
+        return;
       } else {
         const item: GalleryItem = {
           id: `gal-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
@@ -556,7 +608,7 @@ export function AdminStudio({ onNavigate }: AdminStudioProps) {
       }
       setNotice('Media uploaded from device. Click Save Changes to persist it.');
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Media upload failed.');
+      setErrorMsg(err instanceof Error ? err.message : 'File upload failed.');
     }
   };
 
@@ -1367,7 +1419,6 @@ export function AdminStudio({ onNavigate }: AdminStudioProps) {
                               <span>Upload</span>
                               <input
                                 type="file"
-                                accept="image/*"
                                 onChange={(e) => handleUploadImage(e, 'hero')}
                                 className="sr-only"
                               />
@@ -1400,7 +1451,6 @@ export function AdminStudio({ onNavigate }: AdminStudioProps) {
                               <span>Upload</span>
                               <input
                                 type="file"
-                                accept="image/*"
                                 onChange={(e) => handleUploadImage(e, 'secondary')}
                                 className="sr-only"
                               />
@@ -1597,15 +1647,31 @@ export function AdminStudio({ onNavigate }: AdminStudioProps) {
                     <div className="space-y-6 p-6">
                       <MediaDropzone
                         allowVideo
+                        allowAnyFile
                         multiple
-                        onUploaded={(uploaded) => {
+                        onUploaded={async (uploaded) => {
+                          if (uploaded.mediaType === 'file') {
+                            await createGuestUploadRecord(draft.id, {
+                              url: uploaded.url,
+                              mediaType: uploaded.mediaType,
+                              mimeType: uploaded.mimeType,
+                              originalName: uploaded.originalName,
+                              sizeBytes: uploaded.sizeBytes,
+                              uploaderName: 'Admin',
+                              captionEn: uploaded.originalName,
+                            });
+                            setNotice('File saved under Client & Guest Uploads below. Click Refresh to view.');
+                            return;
+                          }
+                          const mediaKind: 'image' | 'video' =
+                            uploaded.mediaType === 'video' ? 'video' : 'image';
                           setDraft((prev) => {
                             if (!prev) return prev;
                             const item: GalleryItem = {
                               id: `gal-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
                               invitationId: prev.id,
                               url: uploaded.url,
-                              mediaType: uploaded.mediaType,
+                              mediaType: mediaKind,
                               caption: { en: uploaded.originalName.replace(/\.[^.]+$/, ''), ne: '' },
                               sortOrder: prev.gallery.length + 1,
                             };
@@ -1613,8 +1679,8 @@ export function AdminStudio({ onNavigate }: AdminStudioProps) {
                           });
                           setNotice('Media uploaded to server. Click Save Changes to publish to the gallery.');
                         }}
-                        label="Drag & drop photos or videos from your device to add to the official gallery"
-                        hint="JPG, PNG, WebP, GIF (max 15 MB) · MP4, WebM, MOV (max 50 MB) · Multiple files supported"
+                        label="Drag & drop any file (photos, videos, PDFs & more) from your device"
+                        hint="All file formats accepted — photos, videos, PDFs & documents (up to 50 MB)"
                       />
 
                       <div className="flex flex-wrap items-center gap-2.5 border-t border-stone-200 pt-4">
@@ -1685,7 +1751,6 @@ export function AdminStudio({ onNavigate }: AdminStudioProps) {
                                 <span>Replace</span>
                                 <input
                                   type="file"
-                                  accept="image/*,video/*"
                                   onChange={(e) => handleUploadImage(e, 'gallery', idx)}
                                   className="sr-only"
                                 />
@@ -1753,13 +1818,19 @@ export function AdminStudio({ onNavigate }: AdminStudioProps) {
                       <GuestUploadsManager
                         invitationId={draft.id}
                         onPromoteToGallery={(guestItem) => {
+                          if (guestItem.mediaType === 'file') {
+                            setNotice('Non-media files remain downloadable in Client & Guest Uploads.');
+                            return;
+                          }
+                          const mediaKind: 'image' | 'video' =
+                            guestItem.mediaType === 'video' ? 'video' : 'image';
                           setDraft((prev) => {
                             if (!prev) return prev;
                             const nextItem: GalleryItem = {
                               id: `gal-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
                               invitationId: prev.id,
                               url: guestItem.url,
-                              mediaType: guestItem.mediaType,
+                              mediaType: mediaKind,
                               caption: {
                                 en: guestItem.caption.en || `Shared by ${guestItem.uploaderName}`,
                                 ne: guestItem.caption.ne,

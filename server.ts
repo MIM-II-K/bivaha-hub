@@ -6,12 +6,15 @@ import { fileURLToPath } from 'node:url';
 import dotenv from 'dotenv';
 import { validateRsvpDraft } from './src/utils/validation.ts';
 import {
+  classifyMediaType,
   detectMagicMediaType,
-  MAX_IMAGE_BYTES,
-  MAX_VIDEO_BYTES,
+  extractSafeExtension,
+  isInlineSafeExtension,
+  MAX_FILE_BYTES,
   normalizeMimeType,
   validateMediaFile,
   type GuestUploadItem,
+  type MediaKind,
 } from './src/utils/mediaValidation.ts';
 import {
   ensureMediaDirs,
@@ -178,7 +181,7 @@ function injectOpenGraph(html: string, slug: string): string {
 
 function isValidSafeMediaUrl(url: string): boolean {
   const trimmed = url.trim();
-  if (/^\/uploads\/[a-zA-Z0-9_-]+\.(jpg|png|webp|gif|mp4|webm|mov)$/.test(trimmed)) return true;
+  if (/^\/uploads\/[a-zA-Z0-9_-]+\.[a-z0-9]{1,10}$/.test(trimmed)) return true;
   if (/^https:\/\//.test(trimmed)) return true;
   return false;
 }
@@ -187,23 +190,33 @@ async function startServer() {
   ensureMediaDirs();
   const app = express();
 
-  // Serve uploaded photos & videos safely with HTTP Range support for video playback
+  // Serve uploaded files safely: only passive images & standard video stream inline;
+  // all other extensions (HTML, SVG, JS, XML, PDF, DOCX, ZIP, etc.) force attachment download.
   app.use(
     '/uploads',
-    (_req, res, next) => {
+    (req, res, next) => {
+      const reqPath = req.path || '';
+      const ext = extractSafeExtension(reqPath, 'bin');
+      const forceDownload = req.query.download === '1' || !isInlineSafeExtension(ext);
       res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
       res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+      if (forceDownload) {
+        const safeDownloadName = path.basename(reqPath).replace(/[^a-zA-Z0-9._-]/g, '_') || 'download';
+        res.setHeader('Content-Disposition', `attachment; filename="${safeDownloadName}"`);
+        res.setHeader('Content-Type', 'application/octet-stream');
+      }
       next();
     },
     express.static(UPLOADS_DIR, { dotfiles: 'deny', index: false }),
   );
 
-  // Raw streaming binary media upload (images up to 15 MB, videos up to 50 MB)
+  // Raw streaming binary file upload (accepts all file types up to 50 MB)
   app.post('/api/uploads', (req, res) => {
     const rawFileNameHeader = String(req.headers['x-file-name'] || 'upload');
     let originalName = 'upload';
     try {
-      originalName = decodeURIComponent(rawFileNameHeader).replace(/[/\\]/g, '').slice(0, 120);
+      originalName = decodeURIComponent(rawFileNameHeader).replace(/[/\\]/g, '').slice(0, 160);
     } catch {
       originalName = 'upload';
     }
@@ -211,15 +224,16 @@ async function startServer() {
     const declaredSize = Number(req.headers['content-length'] || 0);
     const preliminary = validateMediaFile(contentType, declaredSize > 0 ? declaredSize : 1, {
       allowVideo: true,
+      allowAnyFile: true,
       fileName: originalName,
     });
 
     if (!preliminary.valid || !preliminary.mediaType || !preliminary.ext) {
-      res.status(400).json({ error: preliminary.error || 'Unsupported media file.' });
+      res.status(400).json({ error: preliminary.error || 'Invalid file upload.' });
       return;
     }
 
-    const maxBytes = preliminary.mediaType === 'video' ? MAX_VIDEO_BYTES : MAX_IMAGE_BYTES;
+    const maxBytes = MAX_FILE_BYTES;
     const id = crypto.randomUUID().replace(/-/g, '');
     const tmpPath = path.join(UPLOADS_DIR, `${id}.uploading`);
     const writeStream = fs.createWriteStream(tmpPath);
@@ -244,7 +258,7 @@ async function startServer() {
         writeStream.destroy();
         cleanupTmp();
         res.status(413).json({
-          error: `File exceeds the maximum limit (${preliminary.mediaType === 'video' ? '50 MB' : '15 MB'}).`,
+          error: 'File exceeds the maximum limit (50 MB).',
         });
         req.destroy();
       }
@@ -274,7 +288,8 @@ async function startServer() {
         return;
       }
 
-      // Verify actual binary magic bytes before accepting the file
+      // Sniff known media headers so images/videos get accurate types;
+      // keep sanitized extension for all other file types (served as attachment download).
       let fd: number | null = null;
       try {
         fd = fs.openSync(tmpPath, 'r');
@@ -284,23 +299,38 @@ async function startServer() {
         fd = null;
 
         const detected = detectMagicMediaType(headerBuf.subarray(0, bytesRead));
-        if (!detected) {
-          cleanupTmp();
-          res.status(400).json({
-            error: 'Invalid media file contents. Please upload a valid JPG, PNG, WebP, GIF, MP4, WebM, or MOV file.',
-          });
-          return;
+        const safeExtFromName = extractSafeExtension(originalName, 'bin');
+        let finalExt = detected ? detected.ext : safeExtFromName;
+        let finalMediaType: MediaKind = detected
+          ? detected.mediaType
+          : classifyMediaType(contentType, originalName);
+
+        // Preserve MKV extension since Matroska shares WebM magic header
+        if (detected?.ext === 'webm' && safeExtFromName === 'mkv') {
+          finalExt = 'mkv';
+          finalMediaType = 'video';
+        }
+        // Preserve HEIF/M4V extensions when declared by name
+        if (detected?.ext === 'heic' && safeExtFromName === 'heif') {
+          finalExt = 'heif';
+        }
+        if (detected?.ext === 'mp4' && safeExtFromName === 'm4v') {
+          finalExt = 'm4v';
+        }
+        if (detected?.ext === 'tiff' && safeExtFromName === 'tif') {
+          finalExt = 'tif';
         }
 
-        const finalName = `${id}.${detected.ext}`;
+        const finalName = `${id}.${finalExt}`;
         const finalPath = path.join(UPLOADS_DIR, finalName);
         fs.renameSync(tmpPath, finalPath);
 
         res.status(201).json({
           id,
           url: `/uploads/${finalName}`,
-          mediaType: detected.mediaType,
+          mediaType: finalMediaType,
           mimeType: contentType,
+          ext: finalExt,
           sizeBytes: totalBytes,
           originalName,
         });
@@ -313,7 +343,7 @@ async function startServer() {
           }
         }
         cleanupTmp();
-        res.status(500).json({ error: 'Failed to validate uploaded file.' });
+        res.status(500).json({ error: 'Failed to save uploaded file.' });
       }
     });
   });
@@ -356,7 +386,11 @@ async function startServer() {
     const uploaderName = String(body.uploaderName ?? '').trim().slice(0, 80) || 'Wedding Guest';
     const captionEn = String(body.caption?.en ?? body.captionEn ?? '').trim().slice(0, 240);
     const captionNe = String(body.caption?.ne ?? body.captionNe ?? '').trim().slice(0, 240);
-    const mediaType: 'image' | 'video' = body.mediaType === 'video' ? 'video' : 'image';
+    const mediaType: MediaKind =
+      body.mediaType === 'video' ? 'video' : body.mediaType === 'file' ? 'file' : 'image';
+    const originalName = body.originalName
+      ? String(body.originalName).replace(/[/\\]/g, '').slice(0, 160)
+      : undefined;
     const now = new Date().toISOString();
 
     const store = readGuestUploadsStore();
@@ -371,10 +405,15 @@ async function startServer() {
       invitationId,
       url,
       mediaType,
-      mimeType: String(body.mimeType ?? (mediaType === 'video' ? 'video/mp4' : 'image/jpeg')).slice(
-        0,
-        80,
-      ),
+      mimeType: String(
+        body.mimeType ??
+          (mediaType === 'video'
+            ? 'video/mp4'
+            : mediaType === 'file'
+              ? 'application/octet-stream'
+              : 'image/jpeg'),
+      ).slice(0, 100),
+      originalName,
       sizeBytes: Math.max(0, Number(body.sizeBytes ?? 0)),
       uploaderName,
       caption: { en: captionEn, ne: captionNe },
@@ -420,9 +459,13 @@ async function startServer() {
       ...existing,
       url: nextUrl,
       mediaType:
-        body.mediaType === 'video' || body.mediaType === 'image'
+        body.mediaType === 'video' || body.mediaType === 'image' || body.mediaType === 'file'
           ? body.mediaType
           : existing.mediaType,
+      originalName:
+        body.originalName !== undefined
+          ? String(body.originalName).replace(/[/\\]/g, '').slice(0, 160)
+          : existing.originalName,
       uploaderName:
         body.uploaderName !== undefined
           ? String(body.uploaderName).trim().slice(0, 80) || existing.uploaderName
@@ -447,7 +490,7 @@ async function startServer() {
           ? body.sizeBytes
           : existing.sizeBytes,
       mimeType:
-        body.mimeType !== undefined ? String(body.mimeType).slice(0, 80) : existing.mimeType,
+        body.mimeType !== undefined ? String(body.mimeType).slice(0, 100) : existing.mimeType,
       updatedAt: new Date().toISOString(),
     };
 

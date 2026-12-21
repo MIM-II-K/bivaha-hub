@@ -3,24 +3,23 @@ import {
   normalizeMimeType,
   validateMediaFile,
   type GuestUploadItem,
+  type MediaKind,
 } from '../utils/mediaValidation';
 
 export interface UploadedMediaResult {
   id: string;
   url: string;
-  mediaType: 'image' | 'video';
+  mediaType: MediaKind;
   mimeType: string;
+  ext?: string;
   sizeBytes: number;
   originalName: string;
 }
 
 async function optimizeLargeImage(file: File): Promise<File> {
   const mime = normalizeMimeType(file.type, file.name);
-  // Keep videos, GIFs, WebPs, and small images completely untouched
-  if (
-    mime !== 'image/jpeg' &&
-    mime !== 'image/png'
-  ) {
+  // Only compress large JPEGs so PNG, WebP, GIF, HEIC, AVIF, videos, and all other files keep their exact format
+  if (mime !== 'image/jpeg') {
     return file;
   }
   if (file.size <= 1.2 * 1024 * 1024) {
@@ -72,12 +71,15 @@ export async function uploadMediaFile(
   rawFile: File,
   options?: {
     allowVideo?: boolean;
+    allowAnyFile?: boolean;
     onProgress?: (percent: number) => void;
     signal?: AbortSignal;
   },
 ): Promise<UploadedMediaResult> {
+  const allowAnyFile = options?.allowAnyFile !== false;
   const preCheck = validateMediaFile(rawFile.type, rawFile.size, {
     allowVideo: options?.allowVideo !== false,
+    allowAnyFile,
     fileName: rawFile.name,
   });
   if (!preCheck.valid) {
@@ -173,8 +175,9 @@ export async function createGuestUploadRecord(
   invitationId: string,
   input: {
     url: string;
-    mediaType: 'image' | 'video';
+    mediaType: MediaKind;
     mimeType: string;
+    originalName?: string;
     sizeBytes: number;
     uploaderName: string;
     captionEn?: string;
@@ -199,8 +202,9 @@ export async function updateGuestUploadAsAdmin(
   uploadId: string,
   patch: Partial<{
     url: string;
-    mediaType: 'image' | 'video';
+    mediaType: MediaKind;
     mimeType: string;
+    originalName: string;
     sizeBytes: number;
     uploaderName: string;
     caption: { en: string; ne: string };

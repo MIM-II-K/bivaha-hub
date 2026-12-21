@@ -1,12 +1,16 @@
 import { useEffect, useState } from 'react';
-import { Check, Film, Images, Upload, X } from 'lucide-react';
+import { Check, Download, FileText, Film, Images, Upload, X } from 'lucide-react';
 import {
   createGuestUploadRecord,
   listGuestUploads,
   type UploadedMediaResult,
 } from '../../services/mediaUpload';
 import type { ActiveLanguage, GalleryItem, Invitation } from '../../types/invitation';
-import type { GuestUploadItem } from '../../utils/mediaValidation';
+import {
+  formatFileSize,
+  isBrowserRenderableImageUrl,
+  type GuestUploadItem,
+} from '../../utils/mediaValidation';
 import { AccessibleLightbox } from './AccessibleLightbox';
 import { MediaDropzone } from './MediaDropzone';
 
@@ -16,6 +20,12 @@ interface GuestUploadModalProps {
   onClose: () => void;
   defaultUploaderName?: string;
   activeLanguage: ActiveLanguage;
+}
+
+function fileBadgeLabel(item: GuestUploadItem): string {
+  const fromUrl = item.url.split(/[?#]/)[0].split('.').pop();
+  const ext = (fromUrl || 'FILE').toUpperCase();
+  return ext.length <= 5 ? ext : 'FILE';
 }
 
 export function GuestUploadModal({
@@ -64,6 +74,7 @@ export function GuestUploadModal({
         url: result.url,
         mediaType: result.mediaType,
         mimeType: result.mimeType,
+        originalName: result.originalName,
         sizeBytes: result.sizeBytes,
         uploaderName: uploaderName.trim() || 'Wedding Guest',
         captionEn: caption.trim(),
@@ -72,17 +83,24 @@ export function GuestUploadModal({
       setUploads((prev) => [saved, ...prev]);
       setLastSavedCount((c) => c + 1);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not save uploaded moment.');
+      setError(err instanceof Error ? err.message : 'Could not save uploaded file.');
     }
   };
 
-  const lightboxItems: GalleryItem[] = uploads.map((u) => ({
+  // Only browser-renderable photos & videos participate in the fullscreen lightbox
+  const previewableUploads = uploads.filter(
+    (u) =>
+      u.mediaType === 'video' ||
+      (u.mediaType === 'image' && isBrowserRenderableImageUrl(u.url)),
+  );
+
+  const lightboxItems: GalleryItem[] = previewableUploads.map((u) => ({
     id: u.id,
     invitationId: u.invitationId,
     url: u.url,
-    mediaType: u.mediaType,
+    mediaType: u.mediaType === 'video' ? 'video' : 'image',
     caption: {
-      en: [u.caption.en, u.uploaderName ? `Shared by ${u.uploaderName}` : '']
+      en: [u.caption.en || u.originalName || '', u.uploaderName ? `Shared by ${u.uploaderName}` : '']
         .filter(Boolean)
         .join(' — '),
       ne: u.caption.ne,
@@ -95,7 +113,7 @@ export function GuestUploadModal({
       <div
         role="dialog"
         aria-modal="true"
-        aria-label="Upload photos and videos"
+        aria-label="Upload photos, videos, and files"
         className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
         onClick={onClose}
       >
@@ -107,10 +125,10 @@ export function GuestUploadModal({
           <div className="flex items-start justify-between gap-4 border-b border-stone-200 px-6 py-4">
             <div>
               <h3 className="font-cormorant text-2xl font-semibold text-stone-900">
-                Share Photos &amp; Videos
+                Share Photos, Videos &amp; Files
               </h3>
               <p className="mt-0.5 text-xs text-stone-500">
-                {invitation.couple.partner1.en} &amp; {invitation.couple.partner2.en} — Upload directly from your phone or computer.
+                {invitation.couple.partner1.en} &amp; {invitation.couple.partner2.en} — Upload any file directly from your phone or computer.
               </p>
             </div>
             <button
@@ -186,10 +204,11 @@ export function GuestUploadModal({
 
                 <MediaDropzone
                   allowVideo
+                  allowAnyFile
                   multiple
                   onUploaded={handleUploaded}
-                  label="Tap to choose photos/videos from your device, or drag & drop here"
-                  hint="Supports JPG, PNG, WebP, GIF (max 15 MB) and MP4, WebM, MOV videos (max 50 MB). Upload multiple files at once."
+                  label="Tap to choose any file from your device, or drag & drop here"
+                  hint="Accepts all file formats — photos, videos, PDFs & documents (up to 50 MB)"
                 />
 
                 {error && (
@@ -205,7 +224,7 @@ export function GuestUploadModal({
                   >
                     <span className="inline-flex items-center gap-1.5 font-medium">
                       <Check className="h-4 w-4 text-emerald-700" />
-                      {lastSavedCount} {lastSavedCount === 1 ? 'memory' : 'memories'} uploaded successfully!
+                      {lastSavedCount} {lastSavedCount === 1 ? 'file' : 'files'} uploaded successfully!
                     </span>
                     <button
                       type="button"
@@ -219,64 +238,103 @@ export function GuestUploadModal({
               </div>
             ) : loadingList ? (
               <div className="py-12 text-center text-xs text-stone-500">
-                Loading shared photos &amp; videos...
+                Loading shared files &amp; moments...
               </div>
             ) : uploads.length === 0 ? (
               <div className="rounded-xl border border-dashed border-stone-300 p-10 text-center">
-                <p className="text-sm font-medium text-stone-700">No shared moments yet</p>
+                <p className="text-sm font-medium text-stone-700">No shared files yet</p>
                 <p className="mt-1 text-xs text-stone-500">
-                  Be the first to share a photo or short video for the couple!
+                  Be the first to share a photo, video, or file for the couple!
                 </p>
                 <button
                   type="button"
                   onClick={() => setTab('upload')}
                   className="mt-4 rounded-lg bg-[#7E1D1B] px-4 py-2 text-xs font-semibold text-white hover:bg-[#641513]"
                 >
-                  Upload Photo or Video
+                  Upload File
                 </button>
               </div>
             ) : (
               <div className="grid gap-4 sm:grid-cols-2 md:grid-cols-3">
-                {uploads.map((item, idx) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => setLightboxIndex(idx)}
-                    className="group overflow-hidden rounded-lg border border-stone-200 bg-stone-50 text-left transition hover:border-stone-400"
-                  >
-                    <div className="relative aspect-[4/3] w-full overflow-hidden bg-stone-900">
-                      {item.mediaType === 'video' ? (
-                        <>
-                          <video
-                            src={item.url}
-                            muted
-                            playsInline
-                            preload="metadata"
-                            className="h-full w-full object-cover"
-                          />
-                          <span className="absolute right-2 top-2 inline-flex items-center gap-1 rounded bg-black/70 px-1.5 py-0.5 text-[10px] font-medium text-white">
-                            <Film className="h-3 w-3" /> Video
+                {uploads.map((item) => {
+                  const isPreviewable =
+                    item.mediaType === 'video' ||
+                    (item.mediaType === 'image' && isBrowserRenderableImageUrl(item.url));
+                  const previewIdx = previewableUploads.findIndex((p) => p.id === item.id);
+                  const downloadHref = item.url.startsWith('/uploads/')
+                    ? `${item.url}?download=1`
+                    : item.url;
+
+                  if (!isPreviewable) {
+                    return (
+                      <a
+                        key={item.id}
+                        href={downloadHref}
+                        download={item.originalName || true}
+                        className="group flex flex-col overflow-hidden rounded-lg border border-stone-200 bg-stone-50 text-left transition hover:border-stone-400"
+                      >
+                        <div className="relative flex aspect-[4/3] w-full flex-col items-center justify-center gap-2 bg-stone-100 p-4 text-stone-700">
+                          <FileText className="h-8 w-8 text-[#7E1D1B]" />
+                          <span className="rounded bg-stone-900 px-2 py-0.5 font-mono text-[10px] font-semibold tracking-wider text-white">
+                            {fileBadgeLabel(item)}
                           </span>
-                        </>
-                      ) : (
-                        <img
-                          src={item.url}
-                          alt={item.caption.en || `Uploaded by ${item.uploaderName}`}
-                          referrerPolicy="no-referrer"
-                          className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
-                        />
-                      )}
-                    </div>
-                    <div className="p-2.5">
-                      <p className="truncate text-xs font-semibold text-stone-900">
-                        {item.caption.en || item.uploaderName}
-                      </p>
-                      <p className="mt-0.5 truncate text-[11px] text-stone-500">
-                        By {item.uploaderName}
-                      </p>
-                    </div>
-                  </button>
-                ))}
+                          <span className="inline-flex items-center gap-1 text-[10px] font-medium text-stone-500 group-hover:text-stone-900">
+                            <Download className="h-3 w-3" /> Download ({formatFileSize(item.sizeBytes)})
+                          </span>
+                        </div>
+                        <div className="p-2.5">
+                          <p className="truncate text-xs font-semibold text-stone-900">
+                            {item.caption.en || item.originalName || item.uploaderName}
+                          </p>
+                          <p className="mt-0.5 truncate text-[11px] text-stone-500">
+                            By {item.uploaderName}
+                          </p>
+                        </div>
+                      </a>
+                    );
+                  }
+
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => setLightboxIndex(previewIdx >= 0 ? previewIdx : 0)}
+                      className="group overflow-hidden rounded-lg border border-stone-200 bg-stone-50 text-left transition hover:border-stone-400"
+                    >
+                      <div className="relative aspect-[4/3] w-full overflow-hidden bg-stone-900">
+                        {item.mediaType === 'video' ? (
+                          <>
+                            <video
+                              src={item.url}
+                              muted
+                              playsInline
+                              preload="metadata"
+                              className="h-full w-full object-cover"
+                            />
+                            <span className="absolute right-2 top-2 inline-flex items-center gap-1 rounded bg-black/70 px-1.5 py-0.5 text-[10px] font-medium text-white">
+                              <Film className="h-3 w-3" /> Video
+                            </span>
+                          </>
+                        ) : (
+                          <img
+                            src={item.url}
+                            alt={item.caption.en || item.originalName || `Uploaded by ${item.uploaderName}`}
+                            referrerPolicy="no-referrer"
+                            className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+                          />
+                        )}
+                      </div>
+                      <div className="p-2.5">
+                        <p className="truncate text-xs font-semibold text-stone-900">
+                          {item.caption.en || item.originalName || item.uploaderName}
+                        </p>
+                        <p className="mt-0.5 truncate text-[11px] text-stone-500">
+                          By {item.uploaderName}
+                        </p>
+                      </div>
+                    </button>
+                  );
+                })}
               </div>
             )}
           </div>

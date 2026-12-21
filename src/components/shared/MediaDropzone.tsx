@@ -1,13 +1,22 @@
 import { useRef, useState } from 'react';
-import { AlertCircle, CheckCircle2, Film, ImagePlus, Loader2, Upload, X } from 'lucide-react';
+import {
+  AlertCircle,
+  CheckCircle2,
+  FileText,
+  Film,
+  ImagePlus,
+  Loader2,
+  Upload,
+  X,
+} from 'lucide-react';
 import { uploadMediaFile, type UploadedMediaResult } from '../../services/mediaUpload';
-import { formatFileSize, validateMediaFile } from '../../utils/mediaValidation';
+import { formatFileSize, type MediaKind, validateMediaFile } from '../../utils/mediaValidation';
 
 interface UploadQueueItem {
   localId: string;
   name: string;
   sizeBytes: number;
-  mediaType: 'image' | 'video';
+  mediaType: MediaKind;
   progress: number;
   status: 'uploading' | 'done' | 'error';
   error?: string;
@@ -16,6 +25,7 @@ interface UploadQueueItem {
 interface MediaDropzoneProps {
   onUploaded: (result: UploadedMediaResult) => Promise<void> | void;
   allowVideo?: boolean;
+  allowAnyFile?: boolean;
   multiple?: boolean;
   compact?: boolean;
   label?: string;
@@ -26,6 +36,7 @@ interface MediaDropzoneProps {
 export function MediaDropzone({
   onUploaded,
   allowVideo = true,
+  allowAnyFile = true,
   multiple = true,
   compact = false,
   label,
@@ -36,9 +47,12 @@ export function MediaDropzone({
   const [dragging, setDragging] = useState(false);
   const [queue, setQueue] = useState<UploadQueueItem[]>([]);
 
-  const accept = allowVideo
-    ? 'image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/quicktime'
-    : 'image/jpeg,image/png,image/webp,image/gif';
+  // Omit the accept attribute when allowAnyFile is enabled so every OS file picker shows All Files.
+  const accept = allowAnyFile
+    ? undefined
+    : allowVideo
+      ? 'image/*,video/*'
+      : 'image/*';
 
   const processFiles = async (fileList: FileList | File[]) => {
     const files = Array.from(fileList);
@@ -48,7 +62,11 @@ export function MediaDropzone({
 
     for (const file of toProcess) {
       const localId = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-      const check = validateMediaFile(file.type, file.size, { allowVideo, fileName: file.name });
+      const check = validateMediaFile(file.type, file.size, {
+        allowVideo,
+        allowAnyFile,
+        fileName: file.name,
+      });
 
       if (!check.valid || !check.mediaType) {
         setQueue((prev) => [
@@ -56,10 +74,10 @@ export function MediaDropzone({
             localId,
             name: file.name,
             sizeBytes: file.size,
-            mediaType: 'image',
+            mediaType: 'file',
             progress: 0,
             status: 'error',
-            error: check.error || 'Unsupported file.',
+            error: check.error || 'Could not upload file.',
           },
           ...prev,
         ]);
@@ -81,6 +99,7 @@ export function MediaDropzone({
       try {
         const result = await uploadMediaFile(file, {
           allowVideo,
+          allowAnyFile,
           onProgress: (pct) => {
             setQueue((prev) =>
               prev.map((q) => (q.localId === localId ? { ...q, progress: pct } : q)),
@@ -158,20 +177,28 @@ export function MediaDropzone({
         />
 
         <div className="flex h-10 w-10 items-center justify-center rounded-full bg-white border border-stone-200 text-[#7E1D1B] shadow-2xs">
-          {allowVideo ? <Upload className="h-4 w-4" /> : <ImagePlus className="h-4 w-4" />}
+          {allowVideo || allowAnyFile ? (
+            <Upload className="h-4 w-4" />
+          ) : (
+            <ImagePlus className="h-4 w-4" />
+          )}
         </div>
 
         <p className={`mt-2.5 font-medium text-stone-900 ${compact ? 'text-xs' : 'text-sm'}`}>
           {label ||
-            (allowVideo
-              ? 'Drag & drop photos or videos, or choose from your device'
-              : 'Drag & drop an image, or choose from your device')}
+            (allowAnyFile
+              ? 'Drag & drop any file, or choose from your device'
+              : allowVideo
+                ? 'Drag & drop photos or videos, or choose from your device'
+                : 'Drag & drop an image, or choose from your device')}
         </p>
-        <p className="mt-1 text-[11px] text-stone-500">
+        <p className="mt-1 max-w-md text-[11px] text-stone-500">
           {hint ||
-            (allowVideo
-              ? 'JPG, PNG, WebP, GIF (max 15 MB) · MP4, WebM, MOV (max 50 MB)'
-              : 'JPG, PNG, WebP, or GIF (max 15 MB)')}
+            (allowAnyFile
+              ? 'All file formats accepted — photos, videos, PDFs & documents (up to 50 MB)'
+              : allowVideo
+                ? 'All image & video formats supported (up to 50 MB)'
+                : 'All image formats supported (up to 25 MB)')}
         </p>
       </div>
 
@@ -195,6 +222,8 @@ export function MediaDropzone({
                   )}
                   {item.mediaType === 'video' ? (
                     <Film className="h-3.5 w-3.5 shrink-0 text-stone-500" />
+                  ) : item.mediaType === 'file' ? (
+                    <FileText className="h-3.5 w-3.5 shrink-0 text-stone-500" />
                   ) : null}
                   <span className="truncate font-medium text-stone-800">{item.name}</span>
                   <span className="shrink-0 text-[11px] text-stone-400">
