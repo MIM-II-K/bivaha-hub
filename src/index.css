@@ -1,0 +1,64 @@
+@import "tailwindcss";
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+.font-devanagari {
+  font-family: "Noto Serif Devanagari", "Cormorant Garamond", serif;
+  line-height: 1.4;
+}
+
+.font-cormorant {
+  font-family: "Cormorant Garamond", "Noto Serif Devanagari", serif;
+}
+
+.font-playfair {
+  font-family: "Playfair Display", "Noto Serif Devanagari", serif;
+}
+
+.font-bodoni {
+  font-family: "Bodoni Moda", "Noto Serif Devanagari", serif;
+}
+
+.font-cinzel {
+  font-family: "Cinzel", "Noto Serif Devanagari", serif;
+}
+
+.font-fraunces {
+  font-family: "Fraunces", "Noto Serif Devanagari", serif;
+}
+
+.font-sans-ui {
+  font-family: "Plus Jakarta Sans", "Noto Serif Devanagari", sans-serif;
+}
+
+.font-dm {
+  font-family: "DM Sans", "Noto Serif Devanagari", sans-serif;
+}
+
+.font-source-serif {
+  font-family: "Source Serif 4", "Noto Serif Devanagari", serif;
+}
+
+.font-mono-tabular {
+  font-family: "JetBrains Mono", monospace;
+  font-variant-numeric: tabular-nums;
+}

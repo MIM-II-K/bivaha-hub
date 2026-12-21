@@ -1,0 +1,319 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global Safety Net (Default-Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Hardened Primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 2 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'maeyrung@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isOwner(data) {
+      return isVerifiedUser() && data.ownerId == request.auth.uid;
+    }
+
+    function isValidThemeId(themeId) {
+      return themeId in [
+        'contemporary-nepali',
+        'royal-heritage',
+        'modern-minimalist',
+        'garden-romance',
+        'cinematic-noir',
+        'destination-wedding',
+        'modern-editorial',
+        'fairytale-dream'
+      ];
+    }
+
+    function isValidStatus(status) {
+      return status in ['draft', 'published', 'archived'];
+    }
+
+    function isValidLanguage(lang) {
+      return lang in ['en', 'ne', 'bilingual'];
+    }
+
+    function isValidInvitation(data) {
+      return data.keys().hasAll([
+          'id', 'slug', 'ownerId', 'themeId', 'status',
+          'primaryLanguage', 'eventDateIso', 'timezone',
+          'rsvpEnabled', 'payloadJson', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'slug', 'ownerId', 'themeId', 'status',
+          'primaryLanguage', 'eventDateIso', 'timezone',
+          'customDomain', 'rsvpEnabled', 'payloadJson',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.slug is string && data.slug.size() >= 3 && data.slug.size() <= 96 && data.slug.matches('^[a-z0-9\\-]+$')
+        && data.ownerId is string && data.ownerId.size() >= 2 && data.ownerId.size() <= 128
+        && isValidThemeId(data.themeId)
+        && isValidStatus(data.status)
+        && isValidLanguage(data.primaryLanguage)
+        && data.eventDateIso is string && data.eventDateIso.size() >= 10 && data.eventDateIso.size() <= 40
+        && data.timezone is string && data.timezone.size() >= 2 && data.timezone.size() <= 64
+        && (!('customDomain' in data) || (data.customDomain is string && data.customDomain.size() <= 253))
+        && data.rsvpEnabled is bool
+        && data.payloadJson is string && data.payloadJson.size() >= 2 && data.payloadJson.size() <= 250000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidInvitationEvent(data, invitationId) {
+      return data.keys().hasAll(['id', 'invitationId', 'titleEn', 'dateTimeIso', 'venueName', 'sortOrder'])
+        && data.keys().hasOnly([
+          'id', 'invitationId', 'titleEn', 'titleNe', 'dateTimeIso',
+          'venueName', 'venueAddress', 'dressCode', 'descriptionEn',
+          'descriptionNe', 'sortOrder'
+        ])
+        && isValidId(data.id)
+        && data.invitationId == invitationId
+        && data.titleEn is string && data.titleEn.size() >= 1 && data.titleEn.size() <= 160
+        && (!('titleNe' in data) || (data.titleNe is string && data.titleNe.size() <= 160))
+        && data.dateTimeIso is string && data.dateTimeIso.size() >= 10 && data.dateTimeIso.size() <= 40
+        && data.venueName is string && data.venueName.size() >= 1 && data.venueName.size() <= 200
+        && (!('venueAddress' in data) || (data.venueAddress is string && data.venueAddress.size() <= 300))
+        && (!('dressCode' in data) || (data.dressCode is string && data.dressCode.size() <= 120))
+        && (!('descriptionEn' in data) || (data.descriptionEn is string && data.descriptionEn.size() <= 1000))
+        && (!('descriptionNe' in data) || (data.descriptionNe is string && data.descriptionNe.size() <= 1000))
+        && data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 1000;
+    }
+
+    function isValidGalleryItem(data, invitationId) {
+      return data.keys().hasAll(['id', 'invitationId', 'url', 'mediaType', 'sortOrder'])
+        && data.keys().hasOnly(['id', 'invitationId', 'url', 'mediaType', 'captionEn', 'captionNe', 'sortOrder'])
+        && isValidId(data.id)
+        && data.invitationId == invitationId
+        && data.url is string && data.url.size() >= 1 && data.url.size() <= 500000
+        && data.mediaType in ['image', 'video']
+        && (!('captionEn' in data) || (data.captionEn is string && data.captionEn.size() <= 240))
+        && (!('captionNe' in data) || (data.captionNe is string && data.captionNe.size() <= 240))
+        && data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 1000;
+    }
+
+    function isValidRsvp(data, invitationId) {
+      return data.keys().hasAll(['id', 'invitationId', 'guestName', 'attendance', 'guestCount', 'createdAt'])
+        && data.keys().hasOnly([
+          'id', 'invitationId', 'guestName', 'email', 'phone',
+          'attendance', 'guestCount', 'attendingEvents',
+          'mealPreference', 'message', 'guestToken', 'createdAt'
+        ])
+        && isValidId(data.id)
+        && data.invitationId == invitationId
+        && data.guestName is string && data.guestName.size() >= 1 && data.guestName.size() <= 120
+        && (!('email' in data) || (data.email is string && data.email.size() <= 180))
+        && (!('phone' in data) || (data.phone is string && data.phone.size() <= 40))
+        && data.attendance in ['attending', 'declining', 'pending']
+        && data.guestCount is number && data.guestCount >= 1 && data.guestCount <= 20
+        && (!('attendingEvents' in data) || (
+          data.attendingEvents is list &&
+          data.attendingEvents.size() <= 20 &&
+          (data.attendingEvents.size() == 0 || data.attendingEvents[0] is string)
+        ))
+        && (!('mealPreference' in data) || (data.mealPreference is string && data.mealPreference.size() <= 120))
+        && (!('message' in data) || (data.message is string && data.message.size() <= 800))
+        && (!('guestToken' in data) || (data.guestToken is string && data.guestToken.size() <= 80))
+        && data.createdAt is timestamp;
+    }
+
+    function isParentOwnerOrAdmin(invitationId) {
+      return isAdmin() || (
+        isVerifiedUser() &&
+        get(/databases/$(database)/documents/invitations/$(invitationId)).data.ownerId == request.auth.uid
+      );
+    }
+
+    function isParentPublished(invitationId) {
+      return exists(/databases/$(database)/documents/invitations/$(invitationId)) &&
+        get(/databases/$(database)/documents/invitations/$(invitationId)).data.status == 'published';
+    }
+
+    function isValidAdminUser(data, uid) {
+      return data.keys().hasAll(['uid', 'email', 'role'])
+        && data.keys().hasOnly(['uid', 'email', 'label', 'role', 'addedAt'])
+        && data.uid == uid
+        && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 180
+        && (!('label' in data) || (data.label is string && data.label.size() <= 120))
+        && data.role == 'admin'
+        && (!('addedAt' in data) || data.addedAt is timestamp);
+    }
+
+    function isValidPlatformSettings(data, settingId) {
+      return data.keys().hasAll([
+          'id', 'brandName', 'heroTitle', 'showShowcaseCatalog',
+          'allowPublicShareButton', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'brandName', 'heroEyebrow', 'heroTitle', 'heroDescription',
+          'featuredSlug', 'announcementBanner', 'showShowcaseCatalog',
+          'allowPublicShareButton', 'hiddenShowcaseSlugs', 'updatedAt'
+        ])
+        && data.id == settingId
+        && isValidId(data.id)
+        && data.brandName is string && data.brandName.size() >= 1 && data.brandName.size() <= 100
+        && (!('heroEyebrow' in data) || (data.heroEyebrow is string && data.heroEyebrow.size() <= 120))
+        && data.heroTitle is string && data.heroTitle.size() >= 1 && data.heroTitle.size() <= 180
+        && (!('heroDescription' in data) || (data.heroDescription is string && data.heroDescription.size() <= 500))
+        && (!('featuredSlug' in data) || (data.featuredSlug is string && data.featuredSlug.size() <= 96))
+        && (!('announcementBanner' in data) || (data.announcementBanner is string && data.announcementBanner.size() <= 240))
+        && data.showShowcaseCatalog is bool
+        && data.allowPublicShareButton is bool
+        && (!('hiddenShowcaseSlugs' in data) || (
+          data.hiddenShowcaseSlugs is list &&
+          data.hiddenShowcaseSlugs.size() <= 50 &&
+          (data.hiddenShowcaseSlugs.size() == 0 || data.hiddenShowcaseSlugs[0] is string)
+        ))
+        && data.updatedAt is timestamp;
+    }
+
+    // 3. Admins Registry
+    match /admins/{uid} {
+      allow get: if isSignedIn() && (request.auth.uid == uid || isAdmin());
+      allow list: if isAdmin();
+      allow create, update: if isAdmin() && isValidId(uid) && isValidAdminUser(incoming(), uid);
+      allow delete: if isAdmin() && isValidId(uid);
+    }
+
+    // 3b. Global Platform Settings (public read, admin-only write)
+    match /siteSettings/{settingId} {
+      allow get: if isValidId(settingId);
+      allow list: if true;
+      allow create, update: if isAdmin()
+        && isValidId(settingId)
+        && isValidPlatformSettings(incoming(), settingId)
+        && incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(settingId);
+    }
+
+    // 4. Invitations Collection
+    match /invitations/{invitationId} {
+      allow get: if isValidId(invitationId) && (
+        isAdmin() ||
+        existing().status == 'published' ||
+        isOwner(existing())
+      );
+      allow list: if isAdmin() ||
+        existing().status == 'published' ||
+        (isVerifiedUser() && existing().ownerId == request.auth.uid);
+
+      allow create: if isVerifiedUser()
+        && isValidId(invitationId)
+        && incoming().id == invitationId
+        && isValidInvitation(incoming())
+        && (isAdmin() || incoming().ownerId == request.auth.uid)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(invitationId)
+        && isValidInvitation(incoming())
+        && (isAdmin() || isOwner(existing()))
+        && incoming().id == existing().id
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'slug', 'themeId', 'status', 'primaryLanguage',
+            'eventDateIso', 'timezone', 'customDomain',
+            'rsvpEnabled', 'payloadJson', 'updatedAt'
+          ])
+        );
+
+      allow delete: if isValidId(invitationId) && (isAdmin() || isOwner(existing()));
+
+      // 4a. Events Subcollection
+      match /events/{eventId} {
+        allow get: if isValidId(invitationId) && isValidId(eventId) && (
+          isParentPublished(invitationId) || isParentOwnerOrAdmin(invitationId)
+        );
+        allow list: if isValidId(invitationId) && (
+          isParentPublished(invitationId) || isParentOwnerOrAdmin(invitationId)
+        );
+        allow create: if isValidId(invitationId) && isValidId(eventId)
+          && isValidInvitationEvent(incoming(), invitationId)
+          && incoming().id == eventId
+          && isParentOwnerOrAdmin(invitationId);
+        allow update: if isValidId(invitationId) && isValidId(eventId)
+          && isValidInvitationEvent(incoming(), invitationId)
+          && incoming().id == existing().id
+          && incoming().invitationId == existing().invitationId
+          && isParentOwnerOrAdmin(invitationId);
+        allow delete: if isValidId(invitationId) && isValidId(eventId)
+          && isParentOwnerOrAdmin(invitationId);
+      }
+
+      // 4b. Gallery Subcollection
+      match /gallery/{itemId} {
+        allow get: if isValidId(invitationId) && isValidId(itemId) && (
+          isParentPublished(invitationId) || isParentOwnerOrAdmin(invitationId)
+        );
+        allow list: if isValidId(invitationId) && (
+          isParentPublished(invitationId) || isParentOwnerOrAdmin(invitationId)
+        );
+        allow create: if isValidId(invitationId) && isValidId(itemId)
+          && isValidGalleryItem(incoming(), invitationId)
+          && incoming().id == itemId
+          && isParentOwnerOrAdmin(invitationId);
+        allow update: if isValidId(invitationId) && isValidId(itemId)
+          && isValidGalleryItem(incoming(), invitationId)
+          && incoming().id == existing().id
+          && incoming().invitationId == existing().invitationId
+          && isParentOwnerOrAdmin(invitationId);
+        allow delete: if isValidId(invitationId) && isValidId(itemId)
+          && isParentOwnerOrAdmin(invitationId);
+      }
+
+      // 4c. Private RSVP Subcollection (Strict PII Isolation)
+      match /rsvps/{rsvpId} {
+        allow get: if isValidId(invitationId) && isValidId(rsvpId) && isParentOwnerOrAdmin(invitationId);
+        allow list: if isValidId(invitationId) && isParentOwnerOrAdmin(invitationId);
+        allow create: if isValidId(invitationId)
+          && isValidId(rsvpId)
+          && incoming().id == rsvpId
+          && isValidRsvp(incoming(), invitationId)
+          && incoming().createdAt == request.time
+          && isParentPublished(invitationId)
+          && get(/databases/$(database)/documents/invitations/$(invitationId)).data.rsvpEnabled == true;
+        allow update: if isValidId(invitationId)
+          && isValidId(rsvpId)
+          && isValidRsvp(incoming(), invitationId)
+          && incoming().id == existing().id
+          && incoming().invitationId == existing().invitationId
+          && incoming().createdAt == existing().createdAt
+          && isParentOwnerOrAdmin(invitationId);
+        allow delete: if isValidId(invitationId) && isValidId(rsvpId)
+          && isParentOwnerOrAdmin(invitationId);
+      }
+    }
+  }
+}

@@ -1,0 +1,149 @@
+{
+  "entities": {
+    "Invitation": {
+      "title": "Invitation",
+      "description": "Single-page wedding invitation configuration, bilingual content, theme selection, and publishing metadata.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 2, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "slug": { "type": "string", "minLength": 3, "maxLength": 96, "pattern": "^[a-z0-9\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 2, "maxLength": 128 },
+        "themeId": {
+          "type": "string",
+          "enum": [
+            "contemporary-nepali",
+            "royal-heritage",
+            "modern-minimalist",
+            "garden-romance",
+            "cinematic-noir",
+            "destination-wedding",
+            "modern-editorial",
+            "fairytale-dream"
+          ]
+        },
+        "status": { "type": "string", "enum": ["draft", "published", "archived"] },
+        "primaryLanguage": { "type": "string", "enum": ["en", "ne", "bilingual"] },
+        "eventDateIso": { "type": "string", "minLength": 10, "maxLength": 40 },
+        "timezone": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "customDomain": { "type": "string", "maxLength": 253 },
+        "rsvpEnabled": { "type": "boolean" },
+        "payloadJson": { "type": "string", "minLength": 2, "maxLength": 250000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "slug", "ownerId", "themeId", "status", "primaryLanguage", "eventDateIso", "timezone", "rsvpEnabled", "payloadJson", "createdAt", "updatedAt"]
+    },
+    "InvitationEvent": {
+      "title": "InvitationEvent",
+      "description": "Dynamic wedding ceremony or reception event belonging to an invitation.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 2, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "invitationId": { "type": "string", "minLength": 2, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "titleEn": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "titleNe": { "type": "string", "maxLength": 160 },
+        "dateTimeIso": { "type": "string", "minLength": 10, "maxLength": 40 },
+        "venueName": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "venueAddress": { "type": "string", "maxLength": 300 },
+        "dressCode": { "type": "string", "maxLength": 120 },
+        "descriptionEn": { "type": "string", "maxLength": 1000 },
+        "descriptionNe": { "type": "string", "maxLength": 1000 },
+        "sortOrder": { "type": "number" }
+      },
+      "required": ["id", "invitationId", "titleEn", "dateTimeIso", "venueName", "sortOrder"]
+    },
+    "GalleryItem": {
+      "title": "GalleryItem",
+      "description": "Ordered photograph or video item for an invitation gallery.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 2, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "invitationId": { "type": "string", "minLength": 2, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "url": { "type": "string", "minLength": 1, "maxLength": 500000 },
+        "mediaType": { "type": "string", "enum": ["image", "video"] },
+        "captionEn": { "type": "string", "maxLength": 240 },
+        "captionNe": { "type": "string", "maxLength": 240 },
+        "sortOrder": { "type": "number" }
+      },
+      "required": ["id", "invitationId", "url", "mediaType", "sortOrder"]
+    },
+    "RsvpResponse": {
+      "title": "RsvpResponse",
+      "description": "Private guest RSVP submission containing PII isolated from public reads.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 2, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "invitationId": { "type": "string", "minLength": 2, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "guestName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "email": { "type": "string", "maxLength": 180 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "attendance": { "type": "string", "enum": ["attending", "declining", "pending"] },
+        "guestCount": { "type": "number" },
+        "attendingEvents": { "type": "array" },
+        "mealPreference": { "type": "string", "maxLength": 120 },
+        "message": { "type": "string", "maxLength": 800 },
+        "guestToken": { "type": "string", "maxLength": 80 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "invitationId", "guestName", "attendance", "guestCount", "createdAt"]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Authorized platform administrator record.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 2, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "maxLength": 180 },
+        "label": { "type": "string", "maxLength": 120 },
+        "role": { "type": "string", "enum": ["admin"] },
+        "addedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "role"]
+    },
+    "PlatformSettings": {
+      "title": "PlatformSettings",
+      "description": "Global platform configuration controlled exclusively by authorized admins.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 2, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "brandName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "heroEyebrow": { "type": "string", "maxLength": 120 },
+        "heroTitle": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "heroDescription": { "type": "string", "maxLength": 500 },
+        "featuredSlug": { "type": "string", "maxLength": 96 },
+        "announcementBanner": { "type": "string", "maxLength": 240 },
+        "showShowcaseCatalog": { "type": "boolean" },
+        "allowPublicShareButton": { "type": "boolean" },
+        "hiddenShowcaseSlugs": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "brandName", "heroTitle", "showShowcaseCatalog", "allowPublicShareButton", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/invitations/{invitationId}": {
+      "schema": { "$ref": "#/entities/Invitation" },
+      "description": "Wedding invitations. Published invitations are publicly readable; draft/archived and mutations are restricted to owners or admins."
+    },
+    "/invitations/{invitationId}/events/{eventId}": {
+      "schema": { "$ref": "#/entities/InvitationEvent" },
+      "description": "Dynamic wedding events under an invitation."
+    },
+    "/invitations/{invitationId}/gallery/{itemId}": {
+      "schema": { "$ref": "#/entities/GalleryItem" },
+      "description": "Ordered gallery items under an invitation."
+    },
+    "/invitations/{invitationId}/rsvps/{rsvpId}": {
+      "schema": { "$ref": "#/entities/RsvpResponse" },
+      "description": "Private guest RSVP submissions. Public visitors may create valid RSVPs on published invitations only; only owners or admins can read or manage RSVPs."
+    },
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Administrator registry."
+    },
+    "/siteSettings/{settingId}": {
+      "schema": { "$ref": "#/entities/PlatformSettings" },
+      "description": "Global platform settings. Publicly readable; write-restricted to authorized admins."
+    }
+  }
+}
