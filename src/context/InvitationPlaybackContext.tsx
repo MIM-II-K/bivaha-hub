@@ -12,6 +12,7 @@ interface InvitationPlaybackContextValue {
   autoScrolling: boolean;
   setAutoScrolling: (active: boolean) => void;
   scrollSpeed: AutoScrollSpeed;
+  setScrollSpeed: (speed: AutoScrollSpeed) => void;
   cycleScrollSpeed: () => void;
   registerMusicStarter: (fn: (() => Promise<void> | void) | null) => void;
   registerMusicStopper: (fn: (() => void) | null) => void;
@@ -60,6 +61,7 @@ export function InvitationPlaybackProvider({ children }: { children: ReactNode }
         autoScrolling,
         setAutoScrolling,
         scrollSpeed,
+        setScrollSpeed,
         cycleScrollSpeed,
         registerMusicStarter,
         registerMusicStopper,
