@@ -219,7 +219,7 @@ export function AmbientMusicController({
       onClick={togglePlay}
       aria-pressed={playing}
       aria-label={playing ? `Pause music: ${music.title}` : `Play music: ${music.title}`}
-      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 sm:px-3.5 py-1.5 sm:py-2 text-[11px] sm:text-xs font-medium shadow-sm backdrop-blur-sm transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 ${styleClasses}`}
+      className={`inline-flex min-h-[38px] sm:min-h-0 items-center gap-1.5 rounded-full border px-3 sm:px-3.5 py-1.5 sm:py-2 text-xs font-medium shadow-sm backdrop-blur-sm transition active:scale-[0.97] whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 ${styleClasses}`}
     >
       {playing ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5" />}
       <span className="sm:hidden">{playing ? 'Playing' : 'Music'}</span>

@@ -48,12 +48,20 @@ import { VenueSettingsTabPanel } from '../components/admin/VenueSettingsTabPanel
 import { GuestUploadsManager } from '../components/admin/GuestUploadsManager';
 import { SiteAudioManager } from '../components/admin/SiteAudioManager';
 import { SiteImagesManager } from '../components/admin/SiteImagesManager';
+import { CustomUrlSeoCard } from '../components/admin/CustomUrlSeoCard';
 import {
   createGuestUploadRecord,
   ensureCompactImageUrl,
   uploadMediaFile,
 } from '../services/mediaUpload';
 import { applyDefaultReset, resolveHostingStatus } from '../utils/hostingExpiry';
+import {
+  buildInvitationPath,
+  getCustomSlugValidationError,
+  isSlugConflicting,
+  mergeAliasOnSlugChange,
+  shouldUseCleanRootUrl,
+} from '../utils/urlPaths';
 import { getThemeComponent } from '../themes/registry';
 import type {
   ActiveLanguage,
@@ -68,7 +76,7 @@ import type {
   WeddingEvent,
 } from '../types/invitation';
 import { serializeRsvpsToCsv } from '../utils/csv';
-import { isValidCustomDomain, isValidSlug, normalizeSlug } from '../utils/validation';
+import { isValidCustomDomain, normalizeSlug } from '../utils/validation';
 
 interface AdminStudioProps {
   onNavigate: (path: string) => void;
@@ -325,7 +333,7 @@ export function AdminStudio({ onNavigate }: AdminStudioProps) {
       setInvitations((prev) => [cloned, ...prev]);
       setSelectedId(cloned.id);
       setDraft(cloned);
-      setNotice(`Duplicated as draft /i/${cloned.slug}.`);
+      setNotice(`Duplicated as draft ${buildInvitationPath(cloned.slug, shouldUseCleanRootUrl(cloned))}.`);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Could not duplicate invitation.');
     } finally {
@@ -354,8 +362,16 @@ export function AdminStudio({ onNavigate }: AdminStudioProps) {
     setNotice(null);
 
     const normalized = normalizeSlug(draft.slug);
-    if (!isValidSlug(normalized)) {
-      setErrorMsg('Public slug must be 3–96 lowercase letters, numbers, or hyphens.');
+    const slugErr = getCustomSlugValidationError(draft.slug);
+    if (slugErr) {
+      setErrorMsg(slugErr);
+      return;
+    }
+    const conflict = isSlugConflicting(normalized, draft.id, invitations);
+    if (conflict) {
+      setErrorMsg(
+        `Custom URL "/${normalized}" is already used by ${conflict.conflictingInvitation.couple.partner1.en} & ${conflict.conflictingInvitation.couple.partner2.en}.`,
+      );
       return;
     }
     if (draft.customDomain && !isValidCustomDomain(draft.customDomain)) {
@@ -363,9 +379,25 @@ export function AdminStudio({ onNavigate }: AdminStudioProps) {
       return;
     }
 
+    const previousSaved = invitations.find((i) => i.id === draft.id);
+    const mergedAliases =
+      previousSaved && normalizeSlug(previousSaved.slug) !== normalized
+        ? mergeAliasOnSlugChange(draft.urlAliases, previousSaved.slug, normalized)
+        : draft.urlAliases;
+
     const updatedDraft: Invitation = {
       ...draft,
       slug: normalized,
+      ...(mergedAliases && mergedAliases.length > 0 ? { urlAliases: mergedAliases } : {}),
+      seo: draft.seo
+        ? {
+            ...draft.seo,
+            ...(draft.seo.title?.trim() ? { title: draft.seo.title.trim() } : { title: undefined }),
+            ...(draft.seo.description?.trim()
+              ? { description: draft.seo.description.trim() }
+              : { description: undefined }),
+          }
+        : undefined,
       updatedAt: new Date().toISOString(),
     };
 
@@ -379,7 +411,11 @@ export function AdminStudio({ onNavigate }: AdminStudioProps) {
           ? prev.map((i) => (i.id === updatedDraft.id ? updatedDraft : i))
           : [updatedDraft, ...prev];
       });
-      setNotice('Invitation saved to Firestore.');
+      setNotice(
+        previousSaved && normalizeSlug(previousSaved.slug) !== normalized
+          ? `Saved! New URL /${normalized} is live and /${previousSaved.slug} stays active as an alias.`
+          : 'Invitation saved to Firestore.',
+      );
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Save failed.');
     } finally {
@@ -720,7 +756,7 @@ export function AdminStudio({ onNavigate }: AdminStudioProps) {
           <button
             type="button"
             onClick={handleSignIn}
-            className="mt-6 w-full rounded-lg bg-[#7E1D1B] px-5 py-3 text-xs font-semibold tracking-wider uppercase text-white hover:bg-[#641513]"
+            className="mt-6 min-h-[48px] w-full rounded-xl sm:rounded-lg bg-[#7E1D1B] px-5 py-3 text-xs font-semibold tracking-wider uppercase text-white hover:bg-[#641513] active:scale-[0.99]"
           >
             Sign in with Google
           </button>
@@ -812,11 +848,14 @@ export function AdminStudio({ onNavigate }: AdminStudioProps) {
             <span className="text-stone-300">/</span>
             <h1 className="font-cormorant text-xl font-semibold">Admin Studio</h1>
 
-            <nav aria-label="Studio sections" className="ml-2 flex items-center gap-1 rounded-lg bg-stone-100 p-1">
+            <nav
+              aria-label="Studio sections"
+              className="flex w-full md:w-auto md:ml-2 items-center gap-1 overflow-x-auto no-scrollbar rounded-lg bg-stone-100 p-1 order-3 md:order-2"
+            >
               <button
                 type="button"
                 onClick={() => setStudioSection('invitations')}
-                className={`rounded-md px-2.5 py-1 text-xs font-medium transition ${
+                className={`min-h-[36px] md:min-h-0 shrink-0 rounded-md px-2.5 py-1 text-xs font-medium whitespace-nowrap transition ${
                   studioSection === 'invitations' ? 'bg-white text-stone-900 shadow-xs' : 'text-stone-600 hover:text-stone-900'
                 }`}
               >
@@ -825,7 +864,7 @@ export function AdminStudio({ onNavigate }: AdminStudioProps) {
               <button
                 type="button"
                 onClick={() => setStudioSection('images')}
-                className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium transition ${
+                className={`inline-flex min-h-[36px] md:min-h-0 shrink-0 items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium whitespace-nowrap transition ${
                   studioSection === 'images' ? 'bg-white text-stone-900 shadow-xs' : 'text-stone-600 hover:text-stone-900'
                 }`}
               >
@@ -835,7 +874,7 @@ export function AdminStudio({ onNavigate }: AdminStudioProps) {
               <button
                 type="button"
                 onClick={() => setStudioSection('audio')}
-                className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium transition ${
+                className={`inline-flex min-h-[36px] md:min-h-0 shrink-0 items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium whitespace-nowrap transition ${
                   studioSection === 'audio' ? 'bg-white text-stone-900 shadow-xs' : 'text-stone-600 hover:text-stone-900'
                 }`}
               >
@@ -845,7 +884,7 @@ export function AdminStudio({ onNavigate }: AdminStudioProps) {
               <button
                 type="button"
                 onClick={() => setStudioSection('all-rsvps')}
-                className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium transition ${
+                className={`inline-flex min-h-[36px] md:min-h-0 shrink-0 items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium whitespace-nowrap transition ${
                   studioSection === 'all-rsvps' ? 'bg-white text-stone-900 shadow-xs' : 'text-stone-600 hover:text-stone-900'
                 }`}
               >
@@ -856,7 +895,7 @@ export function AdminStudio({ onNavigate }: AdminStudioProps) {
                 <button
                   type="button"
                   onClick={() => setStudioSection('platform')}
-                  className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium transition ${
+                  className={`inline-flex min-h-[36px] md:min-h-0 shrink-0 items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium whitespace-nowrap transition ${
                     studioSection === 'platform' ? 'bg-white text-stone-900 shadow-xs' : 'text-stone-600 hover:text-stone-900'
                   }`}
                 >
@@ -942,7 +981,7 @@ export function AdminStudio({ onNavigate }: AdminStudioProps) {
                 setDraft(saved);
               }
             }}
-            onOpenPage={(slug) => onNavigate(`/i/${slug}`)}
+            onOpenPage={(slug) => onNavigate(buildInvitationPath(slug, true))}
             onNotify={(msg) => setNotice(msg)}
             onError={(msg) => setErrorMsg(msg)}
           />
@@ -963,7 +1002,7 @@ export function AdminStudio({ onNavigate }: AdminStudioProps) {
                 setDraft(saved);
               }
             }}
-            onOpenPage={(slug) => onNavigate(`/i/${slug}`)}
+            onOpenPage={(slug) => onNavigate(buildInvitationPath(slug, true))}
             onNotify={(msg) => setNotice(msg)}
             onError={(msg) => setErrorMsg(msg)}
           />
@@ -1143,8 +1182,8 @@ export function AdminStudio({ onNavigate }: AdminStudioProps) {
               ) : (
                 <div className="rounded-xl border border-stone-200 bg-white">
                   {/* Invitation Status & Tab Strip */}
-                  <div className="flex flex-wrap items-center justify-between gap-3 border-b border-stone-200 px-5 py-3.5">
-                    <div className="flex flex-wrap items-center gap-1.5">
+                  <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-3 border-b border-stone-200 px-4 sm:px-5 py-3.5">
+                    <div className="flex flex-nowrap items-center gap-1.5 overflow-x-auto no-scrollbar -mx-1 px-1">
                       {(
                         [
                           { id: 'content', label: 'Couple & Copy' },
@@ -1185,7 +1224,11 @@ export function AdminStudio({ onNavigate }: AdminStudioProps) {
                       </select>
                       <button
                         type="button"
-                        onClick={() => onNavigate(`/i/${draft.slug}`)}
+                        onClick={() =>
+                          onNavigate(
+                            buildInvitationPath(draft.slug, shouldUseCleanRootUrl(draft)),
+                          )
+                        }
                         className="inline-flex items-center gap-1 rounded-md border border-stone-300 px-2.5 py-1.5 text-xs font-medium hover:bg-stone-50"
                       >
                         <span>Open</span>
@@ -1205,7 +1248,7 @@ export function AdminStudio({ onNavigate }: AdminStudioProps) {
                   {/* Tab 1: Couple, Theme & Bilingual Content */}
                   {activeTab === 'content' && (
                     <div className="space-y-6 p-6">
-                      <div className="grid gap-4 sm:grid-cols-3">
+                      <div className="grid gap-4 sm:grid-cols-2">
                         <div>
                           <label className="block text-xs font-medium text-stone-700">Theme</label>
                           <select
@@ -1219,14 +1262,6 @@ export function AdminStudio({ onNavigate }: AdminStudioProps) {
                               </option>
                             ))}
                           </select>
-                        </div>
-                        <div>
-                          <label className="block text-xs font-medium text-stone-700">Public Slug</label>
-                          <input
-                            value={draft.slug}
-                            onChange={(e) => setDraft({ ...draft, slug: e.target.value })}
-                            className="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 text-sm font-mono-tabular"
-                          />
                         </div>
                         <div>
                           <label className="block text-xs font-medium text-stone-700">Primary Language</label>
@@ -1246,6 +1281,14 @@ export function AdminStudio({ onNavigate }: AdminStudioProps) {
                           </select>
                         </div>
                       </div>
+
+                      <CustomUrlSeoCard
+                        draft={draft}
+                        allInvitations={invitations}
+                        savedSlug={invitations.find((i) => i.id === draft.id)?.slug}
+                        onChange={setDraft}
+                        onOpenLive={(path) => onNavigate(path)}
+                      />
 
                       <div className="grid gap-4 sm:grid-cols-2">
                         <div>

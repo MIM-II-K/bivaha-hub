@@ -61,33 +61,33 @@ export function ContemporaryNepaliTheme({
   if (!introDismissed) {
     return (
       <div
-        className="relative flex min-h-screen flex-col items-center justify-center bg-[#F8F3EA] px-6 py-12 text-[#231A16]"
+        className="relative flex min-h-[100dvh] flex-col items-center justify-center bg-[#F8F3EA] px-4 sm:px-6 py-8 sm:py-12 text-[#231A16]"
         data-testid="nepali-intro-curtain"
       >
-        <div className="relative w-full max-w-xl border border-[#B88A44]/45 bg-[#FDFBF7] p-8 sm:p-14 text-center shadow-sm">
+        <div className="relative w-full max-w-xl border border-[#B88A44]/45 bg-[#FDFBF7] p-6 sm:p-14 text-center shadow-sm">
           <AankhijhyalCorner className="absolute left-3 top-3" />
           <AankhijhyalCorner className="absolute right-3 top-3 rotate-90" />
           <AankhijhyalCorner className="absolute bottom-3 right-3 rotate-180" />
           <AankhijhyalCorner className="absolute bottom-3 left-3 -rotate-90" />
 
           <div ref={introSvgRef} className="mx-auto flex justify-center">
-            <MandalaGeometryMark className="h-24 w-24" />
+            <MandalaGeometryMark className="h-20 w-20 sm:h-24 sm:w-24" />
           </div>
 
-          <p className="mt-6 font-devanagari text-base tracking-wide text-[#7E1D1B]">
+          <p className="mt-5 sm:mt-6 font-devanagari text-base tracking-wide text-[#7E1D1B]">
             {invitation.hero.introTitle.ne || 'शुभ विवाह निमन्त्रणा'}
           </p>
           <p className="mt-1 font-sans-ui text-xs tracking-[0.22em] uppercase text-[#5C493F]">
             {invitation.hero.introTitle.en}
           </p>
 
-          <h1 className="mt-6 font-cormorant text-4xl sm:text-5xl font-semibold tracking-tight text-[#231A16] text-balance">
+          <h1 className="mt-5 sm:mt-6 font-cormorant text-4xl sm:text-5xl font-semibold tracking-tight text-[#231A16] text-balance">
             <span className="whitespace-nowrap">{invitation.couple.partner1.en}</span>{' '}
             <span className="text-[#B5492B]">&amp;</span>{' '}
             <span className="whitespace-nowrap">{invitation.couple.partner2.en}</span>
           </h1>
           {invitation.couple.partner1.ne && (
-            <p className="mt-2 font-devanagari text-2xl text-[#7E1D1B]">
+            <p className="mt-2 font-devanagari text-xl sm:text-2xl text-[#7E1D1B]">
               {invitation.couple.partner1.ne} र {invitation.couple.partner2.ne}
             </p>
           )}
@@ -98,18 +98,18 @@ export function ContemporaryNepaliTheme({
             </p>
           )}
 
-          <div className="mt-9 flex flex-wrap items-center justify-center gap-3">
+          <div className="mt-8 sm:mt-9 flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center justify-center gap-2.5 sm:gap-3">
             <button
               type="button"
               onClick={() => setIntroDismissed(true)}
-              className="rounded-md bg-[#7E1D1B] px-7 py-3 font-sans-ui text-xs font-semibold tracking-widest uppercase text-[#FDFBF7] transition-colors hover:bg-[#641513] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7E1D1B] whitespace-nowrap"
+              className="min-h-[48px] sm:min-h-0 rounded-lg sm:rounded-md bg-[#7E1D1B] px-7 py-3 font-sans-ui text-xs font-semibold tracking-widest uppercase text-[#FDFBF7] transition hover:bg-[#641513] active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7E1D1B] whitespace-nowrap"
             >
               Open Invitation
             </button>
             <button
               type="button"
               onClick={() => setIntroDismissed(true)}
-              className="rounded-md border border-[#B88A44]/50 px-5 py-3 font-sans-ui text-xs font-medium text-[#5C493F] transition-colors hover:bg-[#EFE7D9] whitespace-nowrap"
+              className="min-h-[44px] sm:min-h-0 rounded-lg sm:rounded-md border border-[#B88A44]/50 px-5 py-3 font-sans-ui text-xs font-medium text-[#5C493F] transition hover:bg-[#EFE7D9] active:scale-[0.99] whitespace-nowrap"
             >
               Skip Intro
             </button>
@@ -125,11 +125,11 @@ export function ContemporaryNepaliTheme({
       data-theme="contemporary-nepali"
     >
       {/* Subtle Cultural Masthead Bar */}
-      <header className="sticky top-0 z-30 border-b border-[#B88A44]/25 bg-[#F8F3EA]/95 backdrop-blur-sm">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 sm:gap-4 px-3.5 py-3 sm:px-8 sm:py-3.5">
+      <header className="sticky top-0 z-30 border-b border-[#B88A44]/25 bg-[#F8F3EA]/95 backdrop-blur-md">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 sm:gap-4 px-3.5 py-2 sm:px-8 sm:py-3.5">
           <a
             href="#top"
-            className="font-cormorant text-base sm:text-xl font-semibold tracking-tight text-[#7E1D1B] whitespace-nowrap shrink-0"
+            className="font-cormorant text-base sm:text-xl font-semibold tracking-tight text-[#7E1D1B] whitespace-nowrap truncate max-w-[130px] sm:max-w-none"
           >
             {invitation.couple.partner1.en.split(' ')[0]} &amp;{' '}
             {invitation.couple.partner2.en.split(' ')[0]}
@@ -165,7 +165,7 @@ export function ContemporaryNepaliTheme({
               <div
                 role="group"
                 aria-label="Invitation language"
-                className="inline-flex rounded-md border border-[#B88A44]/40 bg-[#EFE7D9]/70 p-0.5 font-sans-ui text-[11px] sm:text-xs"
+                className="inline-flex rounded-lg border border-[#B88A44]/40 bg-[#EFE7D9]/80 p-0.5 font-sans-ui text-[11px] sm:text-xs"
               >
                 {(
                   [
@@ -179,7 +179,7 @@ export function ContemporaryNepaliTheme({
                     type="button"
                     onClick={() => onChangeLanguage(opt.id)}
                     aria-pressed={activeLanguage === opt.id}
-                    className={`rounded px-2 py-1 transition-colors whitespace-nowrap ${
+                    className={`min-h-[34px] sm:min-h-0 rounded-md px-2 sm:px-2.5 py-1 transition-colors whitespace-nowrap ${
                       activeLanguage === opt.id
                         ? 'bg-[#7E1D1B] text-[#FDFBF7] font-medium'
                         : 'text-[#5C493F] hover:text-[#231A16]'
@@ -197,7 +197,7 @@ export function ContemporaryNepaliTheme({
 
       <main id="top">
         {/* Hero — Asymmetric Paubha-Framed Architectural Split */}
-        <section className="mx-auto max-w-6xl px-5 pt-10 pb-16 sm:px-8 lg:pt-14 lg:pb-20">
+        <section className="mx-auto max-w-6xl px-4 pt-6 pb-12 sm:px-8 sm:pt-10 sm:pb-16 lg:pt-14 lg:pb-20">
           {guestNameParam && (
             <div className="mb-8 border-b border-[#B88A44]/30 pb-4 text-center sm:text-left">
               <p className="font-sans-ui text-sm text-[#2D4F3E]">
@@ -273,18 +273,18 @@ export function ContemporaryNepaliTheme({
                 )}
               </div>
 
-              <div className="mt-9 flex flex-wrap items-center gap-4">
+              <div className="mt-7 sm:mt-9 flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2.5 sm:gap-4">
                 {invitation.rsvpSettings.enabled && (
                   <a
                     href="#rsvp"
-                    className="inline-flex items-center justify-center rounded-md bg-[#7E1D1B] px-6 py-3 font-sans-ui text-xs font-semibold tracking-widest uppercase text-[#FDFBF7] transition-colors hover:bg-[#641513] whitespace-nowrap"
+                    className="inline-flex min-h-[48px] sm:min-h-0 items-center justify-center rounded-lg sm:rounded-md bg-[#7E1D1B] px-6 py-3 font-sans-ui text-xs font-semibold tracking-widest uppercase text-[#FDFBF7] transition hover:bg-[#641513] active:scale-[0.99] whitespace-nowrap"
                   >
                     {activeLanguage === 'ne' ? 'उपस्थिति पठाउनुहोस्' : 'Confirm Attendance'}
                   </a>
                 )}
                 <a
                   href="#events"
-                  className="inline-flex items-center justify-center rounded-md border border-[#B88A44]/60 px-6 py-3 font-sans-ui text-xs font-semibold tracking-widest uppercase text-[#231A16] transition-colors hover:bg-[#EFE7D9] whitespace-nowrap"
+                  className="inline-flex min-h-[44px] sm:min-h-0 items-center justify-center rounded-lg sm:rounded-md border border-[#B88A44]/60 px-6 py-3 font-sans-ui text-xs font-semibold tracking-widest uppercase text-[#231A16] transition hover:bg-[#EFE7D9] active:scale-[0.99] whitespace-nowrap"
                 >
                   {activeLanguage === 'ne' ? 'कार्यक्रम तालिका' : 'View Ceremonies'}
                 </a>
@@ -298,7 +298,7 @@ export function ContemporaryNepaliTheme({
               transition={{ duration: 0.75, ease: [0.16, 1, 0.3, 1] }}
               className="relative flex flex-col"
             >
-              <div className="relative h-full min-h-[420px] border border-[#7E1D1B]/35 bg-[#EFE7D9] p-3 sm:p-4">
+              <div className="relative h-full min-h-[300px] sm:min-h-[420px] border border-[#7E1D1B]/35 bg-[#EFE7D9] p-2.5 sm:p-4">
                 <div className="relative h-full w-full overflow-hidden border border-[#B88A44]/55">
                   <ImageWithFallback
                     src={invitation.hero.heroImageUrl}
@@ -310,7 +310,7 @@ export function ContemporaryNepaliTheme({
                 <AankhijhyalCorner className="pointer-events-none absolute left-1.5 top-1.5" />
                 <AankhijhyalCorner className="pointer-events-none absolute bottom-1.5 right-1.5 rotate-180" />
               </div>
-              <p className="mt-2.5 text-right font-sans-ui text-xs text-[#5C493F]">
+              <p className="mt-2.5 text-center sm:text-right font-sans-ui text-xs text-[#5C493F]">
                 {pickText(invitation.venue.name, activeLanguage)} · {invitation.venue.coordinatesLabel}
               </p>
             </motion.div>
@@ -320,10 +320,10 @@ export function ContemporaryNepaliTheme({
         {/* Live Countdown Strip */}
         <section
           aria-label="Wedding countdown"
-          className="border-y border-[#B88A44]/30 bg-[#EFE7D9]/65 py-10"
+          className="border-y border-[#B88A44]/30 bg-[#EFE7D9]/65 py-8 sm:py-10"
         >
-          <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-8 px-5 sm:px-8 md:flex-row">
-            <div>
+          <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-6 sm:gap-8 px-4 sm:px-8 md:flex-row">
+            <div className="text-center md:text-left">
               <p className="font-sans-ui text-xs tracking-[0.2em] uppercase text-[#7E1D1B]">
                 {activeLanguage === 'ne' ? 'शुभ घडीको प्रतीक्षा' : 'Counting Down Together'}
               </p>
@@ -337,7 +337,7 @@ export function ContemporaryNepaliTheme({
               </p>
             </div>
 
-            <div className="grid grid-cols-4 gap-3 sm:gap-5">
+            <div className="grid w-full max-w-md md:w-auto md:max-w-none grid-cols-4 gap-2 sm:gap-5">
               {[
                 { label: activeLanguage === 'ne' ? 'दिन' : 'Days', val: countdown.days },
                 { label: activeLanguage === 'ne' ? 'घण्टा' : 'Hours', val: padTwo(countdown.hours) },
@@ -346,12 +346,12 @@ export function ContemporaryNepaliTheme({
               ].map((unit) => (
                 <div
                   key={unit.label}
-                  className="min-w-[68px] border border-[#B88A44]/40 bg-[#FDFBF7] px-3 py-3 text-center sm:min-w-[84px] sm:px-4"
+                  className="border border-[#B88A44]/40 bg-[#FDFBF7] px-2 py-2.5 text-center sm:min-w-[84px] sm:px-4 sm:py-3"
                 >
-                  <div className="font-mono-tabular text-2xl sm:text-3xl font-medium text-[#7E1D1B]">
+                  <div className="font-mono-tabular text-xl sm:text-3xl font-medium text-[#7E1D1B]">
                     {unit.val}
                   </div>
-                  <div className="mt-1 font-sans-ui text-[11px] tracking-wider uppercase text-[#5C493F]">
+                  <div className="mt-1 font-sans-ui text-[10px] sm:text-[11px] tracking-wider uppercase text-[#5C493F]">
                     {unit.label}
                   </div>
                 </div>
@@ -662,7 +662,7 @@ export function ContemporaryNepaliTheme({
                         value={rsvp.guestName}
                         onChange={(e) => rsvp.setGuestName(e.target.value)}
                         placeholder="e.g., Sita & Bikram Shrestha"
-                        className="mt-1.5 w-full rounded-md border border-[#B88A44]/50 bg-white px-3.5 py-2.5 font-sans-ui text-sm focus:border-[#7E1D1B] focus:outline-none"
+                        className="mt-1.5 min-h-[46px] sm:min-h-0 w-full rounded-lg sm:rounded-md border border-[#B88A44]/50 bg-white px-3.5 py-2.5 font-sans-ui text-base sm:text-sm focus:border-[#7E1D1B] focus:outline-none"
                       />
                       {rsvp.errors.guestName && (
                         <p className="mt-1 text-xs text-[#7E1D1B]">{rsvp.errors.guestName}</p>
@@ -683,7 +683,7 @@ export function ContemporaryNepaliTheme({
                           value={rsvp.email}
                           onChange={(e) => rsvp.setEmail(e.target.value)}
                           placeholder="name@example.com"
-                          className="mt-1.5 w-full rounded-md border border-[#B88A44]/50 bg-white px-3.5 py-2.5 font-sans-ui text-sm focus:border-[#7E1D1B] focus:outline-none"
+                          className="mt-1.5 min-h-[46px] sm:min-h-0 w-full rounded-lg sm:rounded-md border border-[#B88A44]/50 bg-white px-3.5 py-2.5 font-sans-ui text-base sm:text-sm focus:border-[#7E1D1B] focus:outline-none"
                         />
                         {rsvp.errors.email && (
                           <p className="mt-1 text-xs text-[#7E1D1B]">{rsvp.errors.email}</p>
@@ -702,7 +702,7 @@ export function ContemporaryNepaliTheme({
                           value={rsvp.phone}
                           onChange={(e) => rsvp.setPhone(e.target.value)}
                           placeholder="+977 98..."
-                          className="mt-1.5 w-full rounded-md border border-[#B88A44]/50 bg-white px-3.5 py-2.5 font-sans-ui text-sm focus:border-[#7E1D1B] focus:outline-none"
+                          className="mt-1.5 min-h-[46px] sm:min-h-0 w-full rounded-lg sm:rounded-md border border-[#B88A44]/50 bg-white px-3.5 py-2.5 font-sans-ui text-base sm:text-sm focus:border-[#7E1D1B] focus:outline-none"
                         />
                         {rsvp.errors.phone && (
                           <p className="mt-1 text-xs text-[#7E1D1B]">{rsvp.errors.phone}</p>
@@ -724,7 +724,7 @@ export function ContemporaryNepaliTheme({
                           onChange={(e) =>
                             rsvp.setAttendance(e.target.value as 'attending' | 'declining' | 'pending')
                           }
-                          className="mt-1.5 w-full rounded-md border border-[#B88A44]/50 bg-white px-3.5 py-2.5 font-sans-ui text-sm focus:border-[#7E1D1B] focus:outline-none"
+                          className="mt-1.5 min-h-[46px] sm:min-h-0 w-full rounded-lg sm:rounded-md border border-[#B88A44]/50 bg-white px-3.5 py-2.5 font-sans-ui text-base sm:text-sm focus:border-[#7E1D1B] focus:outline-none"
                         >
                           <option value="attending">Joyfully Attending</option>
                           <option value="declining">Respectfully Declining</option>
@@ -743,11 +743,12 @@ export function ContemporaryNepaliTheme({
                           <input
                             id="nep-rsvp-count"
                             type="number"
+                            inputMode="numeric"
                             min={1}
                             max={invitation.rsvpSettings.maxPartySize}
                             value={rsvp.guestCount}
                             onChange={(e) => rsvp.setGuestCount(Number(e.target.value))}
-                            className="mt-1.5 w-full rounded-md border border-[#B88A44]/50 bg-white px-3.5 py-2.5 font-sans-ui text-sm focus:border-[#7E1D1B] focus:outline-none"
+                            className="mt-1.5 min-h-[46px] sm:min-h-0 w-full rounded-lg sm:rounded-md border border-[#B88A44]/50 bg-white px-3.5 py-2.5 font-sans-ui text-base sm:text-sm focus:border-[#7E1D1B] focus:outline-none"
                           />
                           {rsvp.errors.guestCount && (
                             <p className="mt-1 text-xs text-[#7E1D1B]">{rsvp.errors.guestCount}</p>
@@ -761,17 +762,17 @@ export function ContemporaryNepaliTheme({
                         <legend className="font-sans-ui text-xs font-medium text-[#3A2D27]">
                           Ceremonies Attending
                         </legend>
-                        <div className="mt-2 space-y-2">
+                        <div className="mt-2 space-y-1.5">
                           {invitation.events.map((ev) => (
                             <label
                               key={ev.id}
-                              className="flex items-center gap-2.5 font-sans-ui text-xs text-[#3A2D27]"
+                              className="flex min-h-[44px] sm:min-h-0 cursor-pointer items-center gap-3 rounded-lg border border-[#B88A44]/25 bg-[#F8F3EA]/50 px-3 py-2 sm:border-0 sm:bg-transparent sm:p-0 font-sans-ui text-sm sm:text-xs text-[#3A2D27]"
                             >
                               <input
                                 type="checkbox"
                                 checked={rsvp.attendingEvents.includes(ev.id)}
                                 onChange={() => rsvp.toggleEvent(ev.id)}
-                                className="h-4 w-4 accent-[#7E1D1B]"
+                                className="h-5 w-5 sm:h-4 sm:w-4 accent-[#7E1D1B]"
                               />
                               <span>{pickText(ev.title, activeLanguage)}</span>
                             </label>
@@ -794,7 +795,7 @@ export function ContemporaryNepaliTheme({
                             id="nep-rsvp-meal"
                             value={rsvp.mealPreference}
                             onChange={(e) => rsvp.setMealPreference(e.target.value)}
-                            className="mt-1.5 w-full rounded-md border border-[#B88A44]/50 bg-white px-3.5 py-2.5 font-sans-ui text-sm focus:border-[#7E1D1B] focus:outline-none"
+                            className="mt-1.5 min-h-[46px] sm:min-h-0 w-full rounded-lg sm:rounded-md border border-[#B88A44]/50 bg-white px-3.5 py-2.5 font-sans-ui text-base sm:text-sm focus:border-[#7E1D1B] focus:outline-none"
                           >
                             {invitation.rsvpSettings.mealOptions.map((opt) => (
                               <option key={opt} value={opt}>
@@ -818,7 +819,7 @@ export function ContemporaryNepaliTheme({
                         value={rsvp.message}
                         onChange={(e) => rsvp.setMessage(e.target.value)}
                         placeholder="Share a warm note for Aarav & Prisha..."
-                        className="mt-1.5 w-full rounded-md border border-[#B88A44]/50 bg-white px-3.5 py-2.5 font-sans-ui text-sm focus:border-[#7E1D1B] focus:outline-none"
+                        className="mt-1.5 w-full rounded-lg sm:rounded-md border border-[#B88A44]/50 bg-white px-3.5 py-2.5 font-sans-ui text-base sm:text-sm focus:border-[#7E1D1B] focus:outline-none"
                       />
                     </div>
 
@@ -831,7 +832,7 @@ export function ContemporaryNepaliTheme({
                     <button
                       type="submit"
                       disabled={rsvp.submitting}
-                      className="w-full rounded-md bg-[#7E1D1B] px-6 py-3 font-sans-ui text-xs font-semibold tracking-widest uppercase text-[#FDFBF7] transition-colors hover:bg-[#641513] disabled:opacity-60"
+                      className="min-h-[48px] w-full rounded-lg sm:rounded-md bg-[#7E1D1B] px-6 py-3 font-sans-ui text-xs font-semibold tracking-widest uppercase text-[#FDFBF7] transition hover:bg-[#641513] active:scale-[0.99] disabled:opacity-60"
                     >
                       {rsvp.submitting ? 'Sending RSVP...' : 'Send Confirmation'}
                     </button>

@@ -11,6 +11,7 @@ import {
   X,
 } from 'lucide-react';
 import type { Invitation } from '../../types/invitation';
+import { buildInvitationPath, shouldUseCleanRootUrl } from '../../utils/urlPaths';
 
 interface QrSharePanelProps {
   invitation: Invitation;
@@ -59,10 +60,11 @@ export function QrSharePanel({
 
   const origin = typeof window !== 'undefined' ? window.location.origin : '';
   const hasCustomDomain = Boolean(invitation.customDomain && invitation.customDomain.trim());
+  const invPath = buildInvitationPath(invitation.slug, shouldUseCleanRootUrl(invitation));
   const baseUrl =
     useCustomDomain && hasCustomDomain
       ? `https://${invitation.customDomain!.trim().replace(/^https?:\/\//, '')}`
-      : `${origin}/i/${invitation.slug}`;
+      : `${origin}${invPath}`;
 
   const queryParams = new URLSearchParams();
   if (guestToken.trim()) {
@@ -254,7 +256,7 @@ export function QrSharePanel({
               value={guestName}
               onChange={(e) => setGuestName(e.target.value)}
               placeholder="e.g., Shrestha Family"
-              className="mt-1.5 w-full rounded-lg border border-stone-300 px-3 py-2 text-sm text-stone-900 focus:border-stone-900 focus:outline-none"
+              className="mt-1.5 min-h-[44px] sm:min-h-0 w-full rounded-lg border border-stone-300 px-3 py-2 text-base sm:text-sm text-stone-900 focus:border-stone-900 focus:outline-none"
             />
           </div>
 
@@ -299,7 +301,7 @@ export function QrSharePanel({
               href={whatsappHref}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-2 rounded-lg bg-emerald-700 px-4 py-2 text-xs font-medium text-white hover:bg-emerald-800 whitespace-nowrap"
+              className="inline-flex min-h-[44px] sm:min-h-0 flex-1 sm:flex-initial items-center justify-center gap-2 rounded-lg bg-emerald-700 px-4 py-2 text-xs font-semibold sm:font-medium text-white hover:bg-emerald-800 active:scale-[0.99] whitespace-nowrap"
             >
               <MessageCircle className="h-3.5 w-3.5" />
               <span>Share via WhatsApp</span>
@@ -308,7 +310,7 @@ export function QrSharePanel({
               <button
                 type="button"
                 onClick={handleNativeShare}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-stone-300 px-3 py-2 text-xs font-medium text-stone-700 hover:bg-stone-50 whitespace-nowrap"
+                className="inline-flex min-h-[44px] sm:min-h-0 items-center justify-center gap-1.5 rounded-lg border border-stone-300 px-3.5 py-2 text-xs font-medium text-stone-700 hover:bg-stone-50 active:scale-[0.99] whitespace-nowrap"
               >
                 <Share2 className="h-3.5 w-3.5" />
                 <span>Share</span>
@@ -318,7 +320,7 @@ export function QrSharePanel({
               href={shareUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-stone-300 px-3 py-2 text-xs font-medium text-stone-700 hover:bg-stone-50 whitespace-nowrap"
+              className="inline-flex min-h-[44px] sm:min-h-0 items-center justify-center gap-1.5 rounded-lg border border-stone-300 px-3.5 py-2 text-xs font-medium text-stone-700 hover:bg-stone-50 active:scale-[0.99] whitespace-nowrap"
             >
               <ExternalLink className="h-3.5 w-3.5" />
               <span>Open Link</span>
@@ -365,27 +367,29 @@ export function ShareAndQrModal({
       role="dialog"
       aria-modal="true"
       aria-label="Share invitation and QR code"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-[2px] p-0 sm:p-4"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-xl max-h-[90vh] overflow-y-auto rounded-xl border border-stone-200 bg-white p-6 text-stone-900 shadow-xl"
+        className="w-full max-w-xl max-h-[92dvh] sm:max-h-[90vh] overflow-y-auto overscroll-contain rounded-t-3xl sm:rounded-xl border border-stone-200 bg-white px-5 pt-2.5 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:p-6 text-stone-900 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
+        <div className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-stone-300 sm:hidden" aria-hidden="true" />
         <div className="mb-5 flex items-start justify-between gap-4 border-b border-stone-200 pb-4">
-          <div>
+          <div className="min-w-0">
             <h3 className="font-cormorant text-2xl font-semibold text-stone-900">
               Share Invitation &amp; QR Code
             </h3>
-            <p className="mt-0.5 text-xs text-stone-500">
-              {invitation.couple.partner1.en} &amp; {invitation.couple.partner2.en} · /i/{invitation.slug}
+            <p className="mt-0.5 truncate text-xs text-stone-500">
+              {invitation.couple.partner1.en} &amp; {invitation.couple.partner2.en} ·{' '}
+              {buildInvitationPath(invitation.slug, shouldUseCleanRootUrl(invitation))}
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close share modal"
-            className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-stone-200 text-stone-600 hover:bg-stone-100"
+            className="inline-flex h-11 w-11 sm:h-9 sm:w-9 shrink-0 items-center justify-center rounded-xl sm:rounded-lg border border-stone-200 text-stone-600 hover:bg-stone-100 active:scale-95"
           >
             <X className="h-4 w-4" />
           </button>

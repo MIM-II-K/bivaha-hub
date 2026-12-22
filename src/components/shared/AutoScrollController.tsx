@@ -180,23 +180,23 @@ export function AutoScrollController({
       <div
         role="group"
         aria-label="Auto-scroll playback controls"
-        className="inline-flex items-center overflow-hidden rounded-full border border-stone-300/90 bg-white/95 text-stone-900 shadow-md backdrop-blur-sm"
+        className="inline-flex min-h-[44px] sm:min-h-0 w-full sm:w-auto items-stretch overflow-hidden rounded-xl sm:rounded-full border border-stone-300/90 bg-white text-stone-900 shadow-sm sm:shadow-md"
       >
         <button
           type="button"
           onClick={handleToggle}
           aria-pressed="true"
           aria-label="Pause auto-scroll"
-          className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium transition hover:bg-stone-100"
+          className="inline-flex flex-1 sm:flex-initial items-center justify-center gap-1 px-2.5 sm:px-3 py-2 text-xs font-semibold sm:font-medium transition hover:bg-stone-100 active:bg-stone-100"
         >
-          <Pause className="h-3.5 w-3.5 text-[#7E1D1B]" />
+          <Pause className="h-4 w-4 sm:h-3.5 sm:w-3.5 text-[#7E1D1B] shrink-0" />
           <span>Pause</span>
         </button>
         <button
           type="button"
           onClick={() => cycleScrollSpeed?.()}
           aria-label={`Change auto-scroll speed (currently ${AUTO_SCROLL_SPEED_LABELS[scrollSpeed]})`}
-          className="border-l border-stone-200 px-2.5 py-2 text-[11px] font-semibold text-stone-600 transition hover:bg-stone-100 hover:text-stone-900"
+          className="border-l border-stone-200 px-2 sm:px-2.5 py-2 text-[11px] font-semibold text-stone-600 transition hover:bg-stone-100 hover:text-stone-900"
         >
           {AUTO_SCROLL_SPEED_LABELS[scrollSpeed]}
         </button>
@@ -210,9 +210,9 @@ export function AutoScrollController({
       onClick={handleToggle}
       aria-pressed="false"
       aria-label={musicEnabled ? 'Start auto-scroll with music' : 'Start auto-scroll'}
-      className="inline-flex items-center gap-1.5 rounded-full border border-stone-300/80 bg-white/95 px-3 sm:px-3.5 py-2 text-xs font-medium text-stone-900 shadow-md backdrop-blur-sm transition hover:bg-white hover:shadow-lg whitespace-nowrap"
+      className="inline-flex min-h-[44px] sm:min-h-0 w-full sm:w-auto items-center justify-center gap-1.5 rounded-xl sm:rounded-full border border-stone-300/90 bg-white px-3 sm:px-3.5 py-2 text-xs font-semibold sm:font-medium text-stone-900 shadow-sm sm:shadow-md transition hover:bg-stone-50 active:scale-[0.98] whitespace-nowrap"
     >
-      <ChevronsDown className="h-3.5 w-3.5 text-[#7E1D1B]" />
+      <ChevronsDown className="h-4 w-4 sm:h-3.5 sm:w-3.5 text-[#7E1D1B] shrink-0" />
       <span className="sm:hidden">Scroll</span>
       <span className="hidden sm:inline">Auto-Scroll</span>
     </button>

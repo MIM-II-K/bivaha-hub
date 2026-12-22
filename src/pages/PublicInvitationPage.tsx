@@ -22,17 +22,51 @@ import { SHOWCASE_INVITATIONS } from '../data/showcaseCatalog';
 import type { GuestUploadItem } from '../utils/mediaValidation';
 import { resolveEffectiveInvitation, resolveEffectiveMusic } from '../utils/hostingExpiry';
 import { mergeApprovedUploadsIntoGallery } from '../utils/showcaseAssets';
+import {
+  buildAbsoluteInvitationUrl,
+  buildInvitationJsonLd,
+  buildInvitationPath,
+  resolveSeoDescription,
+  resolveSeoTitle,
+  shouldUseCleanRootUrl,
+} from '../utils/urlPaths';
 
 interface PublicInvitationPageProps {
   slug: string;
   onNavigate: (path: string) => void;
 }
 
-function updateMetaTag(selector: string, content: string) {
-  const el = document.querySelector(selector);
-  if (el) {
-    el.setAttribute('content', content);
+const JSON_LD_SCRIPT_ID = 'invitation-jsonld';
+
+function upsertMetaTag(attr: 'name' | 'property', key: string, content: string) {
+  let el = document.querySelector(`meta[${attr}="${key}"]`);
+  if (!el) {
+    el = document.createElement('meta');
+    el.setAttribute(attr, key);
+    document.head.appendChild(el);
   }
+  el.setAttribute('content', content);
+}
+
+function upsertCanonicalLink(href: string) {
+  let link = document.querySelector('link[rel="canonical"]') as HTMLLinkElement | null;
+  if (!link) {
+    link = document.createElement('link');
+    link.setAttribute('rel', 'canonical');
+    document.head.appendChild(link);
+  }
+  link.setAttribute('href', href);
+}
+
+function upsertJsonLdScript(data: Record<string, unknown>) {
+  let script = document.getElementById(JSON_LD_SCRIPT_ID) as HTMLScriptElement | null;
+  if (!script) {
+    script = document.createElement('script');
+    script.id = JSON_LD_SCRIPT_ID;
+    script.type = 'application/ld+json';
+    document.head.appendChild(script);
+  }
+  script.textContent = JSON.stringify(data);
 }
 
 export function PublicInvitationPage({ slug, onNavigate }: PublicInvitationPageProps) {
@@ -72,13 +106,41 @@ export function PublicInvitationPage({ slug, onNavigate }: PublicInvitationPageP
           const displayInv = resolved.invitation;
           setActiveLanguage(langParam || displayInv.primaryLanguage);
 
-          // Personalized Open Graph & page metadata
-          const title = `${displayInv.couple.partner1.en} & ${displayInv.couple.partner2.en} — Wedding Invitation`;
-          const desc = displayInv.hero.invitationWording.en || displayInv.hero.headline.en;
+          // Personalized SEO, Open Graph, Twitter, canonical URL & Event JSON-LD
+          const useCleanRoot = shouldUseCleanRootUrl(displayInv);
+          const canonicalPath = buildInvitationPath(displayInv.slug, useCleanRoot);
+          const canonicalUrl =
+            typeof window !== 'undefined'
+              ? buildAbsoluteInvitationUrl(window.location.origin, displayInv.slug, useCleanRoot)
+              : canonicalPath;
+          const title = resolveSeoTitle(displayInv);
+          const desc = resolveSeoDescription(displayInv);
+          const ogImage = displayInv.hero.heroImageUrl?.startsWith('http')
+            ? displayInv.hero.heroImageUrl
+            : '';
+
           document.title = title;
-          updateMetaTag('meta[name="description"]', desc);
-          updateMetaTag('meta[property="og:title"]', title);
-          updateMetaTag('meta[property="og:description"]', desc);
+          upsertMetaTag('name', 'description', desc);
+          upsertMetaTag('property', 'og:title', title);
+          upsertMetaTag('property', 'og:description', desc);
+          upsertMetaTag('property', 'og:url', canonicalUrl);
+          upsertMetaTag('name', 'twitter:title', title);
+          upsertMetaTag('name', 'twitter:description', desc);
+          if (ogImage) {
+            upsertMetaTag('property', 'og:image', ogImage);
+            upsertMetaTag('name', 'twitter:image', ogImage);
+          }
+          upsertCanonicalLink(canonicalUrl);
+          upsertJsonLdScript(buildInvitationJsonLd(displayInv, canonicalUrl));
+
+          // If visited via a retired alias (e.g., old slug after rename), gently update the URL bar
+          if (
+            typeof window !== 'undefined' &&
+            slug.toLowerCase() !== displayInv.slug.toLowerCase()
+          ) {
+            const nextUrl = `${canonicalPath}${window.location.search}${window.location.hash}`;
+            window.history.replaceState({}, '', nextUrl);
+          }
 
           // Only merge couple/guest uploads while within the active hosting window
           if (!resolved.wasResetToDefault) {
@@ -102,6 +164,7 @@ export function PublicInvitationPage({ slug, onNavigate }: PublicInvitationPageP
 
     return () => {
       active = false;
+      document.getElementById(JSON_LD_SCRIPT_ID)?.remove();
     };
   }, [slug, langParam]);
 
@@ -142,7 +205,7 @@ export function PublicInvitationPage({ slug, onNavigate }: PublicInvitationPageP
         <div className="max-w-md rounded-xl border border-stone-200 bg-white p-8 text-center">
           <h1 className="font-cormorant text-3xl font-semibold">Invitation Not Found</h1>
           <p className="mt-2 text-sm text-stone-600">
-            {error || `No published invitation was found at /i/${slug}.`}
+            {error || `No published invitation was found at /${slug}.`}
           </p>
           <button
             type="button"
@@ -170,11 +233,11 @@ export function PublicInvitationPage({ slug, onNavigate }: PublicInvitationPageP
 
   return (
     <InvitationPlaybackProvider>
-      <div className="relative">
+      <div className="relative pb-20 sm:pb-0">
         {isPreviewMode && (
           <div
             role="status"
-            className="flex items-center justify-center bg-amber-900 px-4 py-2 text-xs font-medium text-amber-50"
+            className="flex items-center justify-center bg-amber-900 px-4 py-2 text-center text-xs font-medium text-amber-50"
           >
             Preview mode — This invitation is currently {effectiveInvitation.status} and hidden from public guests.
           </div>
@@ -189,8 +252,12 @@ export function PublicInvitationPage({ slug, onNavigate }: PublicInvitationPageP
           onSubmitRsvp={handleRsvp}
         />
 
-        <div className="fixed bottom-4 right-4 left-4 sm:left-auto z-40 flex items-center justify-end gap-2 pointer-events-none">
-          <div className="pointer-events-auto flex items-center justify-end gap-1.5 sm:gap-2">
+        {/* Mobile: thumb-friendly bottom bar with safe area; Desktop: floating corner dock */}
+        <div
+          aria-label="Quick invitation actions"
+          className="fixed bottom-0 inset-x-0 z-40 border-t border-stone-200/90 bg-white/92 backdrop-blur-md px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] shadow-[0_-4px_20px_rgba(28,25,23,0.06)] sm:bottom-4 sm:left-auto sm:right-4 sm:border-t-0 sm:bg-transparent sm:p-0 sm:shadow-none sm:backdrop-blur-none sm:pointer-events-none"
+        >
+          <div className="mx-auto grid max-w-md grid-cols-3 gap-2 sm:mx-0 sm:flex sm:max-w-none sm:items-center sm:justify-end sm:gap-2 sm:pointer-events-auto">
             <AutoScrollController
               musicEnabled={effectiveInvitation.music.enabled}
               suspended={uploadOpen || qrOpen}
@@ -200,24 +267,26 @@ export function PublicInvitationPage({ slug, onNavigate }: PublicInvitationPageP
               type="button"
               onClick={() => setUploadOpen(true)}
               aria-label="Upload photos or videos from your device"
-              className="inline-flex items-center gap-1.5 rounded-full border border-[#7E1D1B]/30 bg-[#7E1D1B] px-3 sm:px-3.5 py-2 text-xs font-medium text-white shadow-md transition hover:bg-[#641513] hover:shadow-lg whitespace-nowrap"
+              className="inline-flex min-h-[44px] sm:min-h-0 items-center justify-center gap-1.5 rounded-xl sm:rounded-full border border-[#7E1D1B]/30 bg-[#7E1D1B] px-3 sm:px-3.5 py-2 text-xs font-semibold sm:font-medium text-white shadow-sm sm:shadow-md transition hover:bg-[#641513] active:scale-[0.98] whitespace-nowrap"
             >
-              <ImagePlus className="h-3.5 w-3.5" />
+              <ImagePlus className="h-4 w-4 sm:h-3.5 sm:w-3.5 shrink-0" />
               <span className="sm:hidden">Upload</span>
               <span className="hidden sm:inline">Upload Media</span>
             </button>
 
-            {settings.allowPublicShareButton && (
+            {settings.allowPublicShareButton ? (
               <button
                 type="button"
                 onClick={() => setQrOpen(true)}
                 aria-label="Share invitation and open QR code"
-                className="inline-flex items-center gap-1.5 rounded-full border border-stone-300/80 bg-white/95 px-3 sm:px-3.5 py-2 text-xs font-medium text-stone-900 shadow-md backdrop-blur-sm transition hover:bg-white hover:shadow-lg whitespace-nowrap"
+                className="inline-flex min-h-[44px] sm:min-h-0 items-center justify-center gap-1.5 rounded-xl sm:rounded-full border border-stone-300/90 bg-white px-3 sm:px-3.5 py-2 text-xs font-semibold sm:font-medium text-stone-900 shadow-sm sm:shadow-md transition hover:bg-stone-50 active:scale-[0.98] whitespace-nowrap"
               >
-                <QrCode className="h-3.5 w-3.5" />
-                <span className="sm:hidden">QR</span>
+                <QrCode className="h-4 w-4 sm:h-3.5 sm:w-3.5 shrink-0" />
+                <span className="sm:hidden">Share &amp; QR</span>
                 <span className="hidden sm:inline">QR &amp; Share</span>
               </button>
+            ) : (
+              <div className="sm:hidden" />
             )}
           </div>
         </div>

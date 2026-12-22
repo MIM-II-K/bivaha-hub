@@ -302,13 +302,53 @@ export async function getPublishedInvitationBySlug(slug: string): Promise<{
         };
       }
     }
+
+    // Fallback: resolve previous slugs stored in payloadJson.urlAliases so old links/QRs never break
+    const normalizedLookup = slug.trim().toLowerCase();
+    const aliasQuery = isAdminUser
+      ? query(collection(db, INVITATIONS_COL), limit(50))
+      : query(
+          collection(db, INVITATIONS_COL),
+          where('status', '==', 'published'),
+          limit(50),
+        );
+    const aliasSnap = await getDocs(aliasQuery);
+    for (const d of aliasSnap.docs) {
+      const raw = d.data() as FirestoreInvitationDoc;
+      let aliases: string[] = [];
+      try {
+        const parsed = JSON.parse(raw.payloadJson) as { urlAliases?: unknown };
+        if (Array.isArray(parsed.urlAliases)) {
+          aliases = parsed.urlAliases.map((v) => String(v).trim().toLowerCase());
+        }
+      } catch {
+        continue;
+      }
+      if (aliases.includes(normalizedLookup)) {
+        const subs = await fetchSubcollections(raw.id);
+        const hydrated = deserializeInvitation(raw, subs.events, subs.gallery);
+        if (hydrated) {
+          return {
+            invitation: hydrated,
+            isFirestoreBacked: true,
+            isAdminPreview: hydrated.status !== 'published' && isAdminUser,
+            settings,
+          };
+        }
+      }
+    }
   } catch (err) {
     console.warn('Public slug lookup fell back to showcase catalog:', err);
   }
 
   const isHiddenDemo = settings.hiddenShowcaseSlugs.includes(slug);
   if (settings.showShowcaseCatalog && (!isHiddenDemo || isAdminUser)) {
-    const demo = SHOWCASE_INVITATIONS.find((item) => item.slug === slug) ?? null;
+    const demo =
+      SHOWCASE_INVITATIONS.find(
+        (item) =>
+          item.slug === slug ||
+          (item.urlAliases ?? []).some((a) => a.toLowerCase() === slug.toLowerCase()),
+      ) ?? null;
     if (demo) {
       return {
         invitation: demo,
@@ -364,6 +404,8 @@ export async function saveInvitationToFirestore(invitation: Invitation): Promise
     closing: core.closing,
     music: core.music,
     hosting: core.hosting,
+    urlAliases: core.urlAliases,
+    seo: core.seo,
     guestLinks: core.guestLinks,
   });
 

@@ -60,9 +60,17 @@ export interface HostingConfig {
   lastResetAtIso?: string;
 }
 
+export interface SeoConfig {
+  title?: string;
+  description?: string;
+  cleanRootUrl?: boolean;
+}
+
 export interface Invitation {
   id: string;
   slug: string;
+  urlAliases?: string[];
+  seo?: SeoConfig;
   customDomain?: string;
   themeId: ThemeId;
   status: InvitationStatus;

@@ -21,6 +21,7 @@ import {
   isAiDefaultAsset,
   mergeInvitationsWithShowcase,
 } from '../../utils/showcaseAssets';
+import { buildInvitationPath, shouldUseCleanRootUrl } from '../../utils/urlPaths';
 
 interface SiteImagesManagerProps {
   invitations: Invitation[];
@@ -101,7 +102,7 @@ export function SiteImagesManager({
       };
       await persistInvitation(
         next,
-        `Updated ${slot === 'hero' ? 'Hero' : 'Venue / Secondary'} photo for ${inv.couple.partner1.en} & ${inv.couple.partner2.en}. It is now live on both the homepage and /i/${inv.slug}.`,
+        `Updated ${slot === 'hero' ? 'Hero' : 'Venue / Secondary'} photo for ${inv.couple.partner1.en} & ${inv.couple.partner2.en}. It is now live on both the homepage and ${buildInvitationPath(inv.slug, shouldUseCleanRootUrl(inv))}.`,
       );
     } catch (err) {
       onError(err instanceof Error ? err.message : 'Could not update photo.');
@@ -323,7 +324,10 @@ export function SiteImagesManager({
                       )}
                     </div>
                     <p className="mt-0.5 text-xs text-stone-500">
-                      {getThemeName(inv.themeId)} · <span className="font-mono-tabular">/i/{inv.slug}</span>
+                      {getThemeName(inv.themeId)} ·{' '}
+                      <span className="font-mono-tabular">
+                        {buildInvitationPath(inv.slug, shouldUseCleanRootUrl(inv))}
+                      </span>
                     </p>
                   </div>
 

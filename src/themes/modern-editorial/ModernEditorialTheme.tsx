@@ -26,18 +26,20 @@ export function ModernEditorialTheme({
     <div className="min-h-screen bg-[#FAFAFA] text-[#0F0F0F]" data-theme="modern-editorial">
       {/* Magazine Masthead */}
       <header className="border-b-2 border-[#0F0F0F] bg-[#FAFAFA]">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-4">
-          <span className="font-mono-tabular text-[11px] uppercase tracking-[0.22em] text-[#C83E2B]">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-4 sm:px-6 py-3 sm:py-4">
+          <span className="hidden sm:inline shrink-0 font-mono-tabular text-[11px] uppercase tracking-[0.22em] text-[#C83E2B]">
             Special Wedding Edition
           </span>
-          <span className="font-bodoni text-xl sm:text-2xl font-semibold tracking-tight">
+          <span className="min-w-0 truncate font-bodoni text-base sm:text-2xl font-semibold tracking-tight">
             THE MARRIAGE MONOGRAPH
           </span>
-          <AmbientMusicController music={invitation.music} variant="light" />
+          <div className="shrink-0">
+            <AmbientMusicController music={invitation.music} variant="light" />
+          </div>
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl px-6 pb-20">
+      <main className="mx-auto max-w-6xl px-4 sm:px-6 pb-20">
         {/* Broadsheet Cover */}
         <section className="border-b border-neutral-300 py-12 lg:py-16">
           <div className="flex flex-wrap items-center justify-between gap-2 font-mono-tabular text-xs uppercase tracking-widest text-neutral-500">

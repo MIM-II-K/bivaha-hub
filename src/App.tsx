@@ -4,6 +4,7 @@ import { ErrorBoundary } from './components/shared/ErrorBoundary';
 import { AdminStudio } from './pages/AdminStudio';
 import { PlatformHome } from './pages/PlatformHome';
 import { PublicInvitationPage } from './pages/PublicInvitationPage';
+import { extractSlugFromPathname } from './utils/urlPaths';
 
 export default function App() {
   const [pathname, setPathname] = useState<string>(() =>
@@ -29,11 +30,14 @@ export default function App() {
   };
 
   let view: React.ReactNode;
+  const invitationSlug = pathname.startsWith('/admin')
+    ? null
+    : extractSlugFromPathname(pathname);
+
   if (pathname.startsWith('/admin')) {
     view = <AdminStudio onNavigate={navigate} />;
-  } else if (pathname.startsWith('/i/')) {
-    const slug = pathname.replace(/^\/i\//, '').split('/')[0];
-    view = <PublicInvitationPage slug={slug} onNavigate={navigate} />;
+  } else if (invitationSlug) {
+    view = <PublicInvitationPage slug={invitationSlug} onNavigate={navigate} />;
   } else {
     view = <PlatformHome onNavigate={navigate} />;
   }

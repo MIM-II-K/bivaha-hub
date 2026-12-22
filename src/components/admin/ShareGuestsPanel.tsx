@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Copy, Check, MessageCircle, Plus, QrCode, Trash2 } from 'lucide-react';
 import { QrSharePanel } from '../shared/ShareAndQrModal';
 import type { GuestLinkEntry, Invitation } from '../../types/invitation';
+import { buildInvitationPath, shouldUseCleanRootUrl } from '../../utils/urlPaths';
 
 interface ShareGuestsPanelProps {
   invitation: Invitation;
@@ -34,8 +35,10 @@ export function ShareGuestsPanel({
 
   const origin = typeof window !== 'undefined' ? window.location.origin : '';
 
-  const buildGuestUrl = (entry: GuestLinkEntry) =>
-    `${origin}/i/${invitation.slug}?invite=${encodeURIComponent(entry.token)}&guest=${encodeURIComponent(entry.guestName)}`;
+  const buildGuestUrl = (entry: GuestLinkEntry) => {
+    const invPath = buildInvitationPath(invitation.slug, shouldUseCleanRootUrl(invitation));
+    return `${origin}${invPath}?invite=${encodeURIComponent(entry.token)}&guest=${encodeURIComponent(entry.guestName)}`;
+  };
 
   const handleAddGuest = (e: React.FormEvent) => {
     e.preventDefault();

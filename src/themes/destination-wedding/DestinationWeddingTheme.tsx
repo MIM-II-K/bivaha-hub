@@ -26,22 +26,24 @@ export function DestinationWeddingTheme({
     <div className="min-h-screen bg-[#F6F1E7] text-[#2C4A5E] font-sans-ui" data-theme="destination-wedding">
       {/* Travel Dispatch Top Bar */}
       <header className="border-b border-[#2C4A5E]/15 bg-[#F6F1E7]">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-4">
-          <div className="flex items-center gap-2 text-xs font-mono-tabular uppercase tracking-widest text-[#C46D45]">
-            <Compass className="h-4 w-4" />
-            <span>{invitation.venue.coordinatesLabel || 'DESTINATION DISPATCH'}</span>
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-4 sm:px-6 py-3 sm:py-4">
+          <div className="flex min-w-0 items-center gap-2 text-xs font-mono-tabular uppercase tracking-widest text-[#C46D45]">
+            <Compass className="h-4 w-4 shrink-0" />
+            <span className="truncate">{invitation.venue.coordinatesLabel || 'DESTINATION DISPATCH'}</span>
           </div>
-          <nav className="hidden md:flex gap-6 text-xs font-medium text-[#2C4A5E]/80">
+          <nav className="hidden md:flex gap-6 text-xs font-medium text-[#2C4A5E]/80 shrink-0">
             <a href="#weekend">Itinerary</a>
             <a href="#travel">Travel &amp; Stay</a>
             <a href="#gallery">Postcards</a>
             <a href="#rsvp">RSVP</a>
           </nav>
-          <AmbientMusicController music={invitation.music} variant="light" />
+          <div className="shrink-0">
+            <AmbientMusicController music={invitation.music} variant="light" />
+          </div>
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl px-6 pb-20">
+      <main className="mx-auto max-w-6xl px-4 sm:px-6 pb-20">
         {/* Destination Monograph Cover */}
         <section className="py-12 lg:py-16">
           <div className="grid gap-10 lg:grid-cols-[0.48fr_0.52fr] lg:items-center">

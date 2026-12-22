@@ -137,75 +137,81 @@ export function GuestUploadModal({
         role="dialog"
         aria-modal="true"
         aria-label="Upload photos, videos, and files"
-        className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
+        className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-[2px] p-0 sm:p-4"
         onClick={onClose}
       >
         <div
-          className="w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden rounded-xl border border-stone-200 bg-white text-stone-900 shadow-xl"
+          className="w-full max-w-2xl max-h-[92dvh] sm:max-h-[90vh] flex flex-col overflow-hidden rounded-t-3xl sm:rounded-xl border border-stone-200 bg-white text-stone-900 shadow-2xl pb-[env(safe-area-inset-bottom)] sm:pb-0"
           onClick={(e) => e.stopPropagation()}
         >
+          {/* Mobile sheet grab handle */}
+          <div className="mx-auto mt-2.5 h-1.5 w-10 rounded-full bg-stone-300 sm:hidden" aria-hidden="true" />
+
           {/* Header */}
-          <div className="flex items-start justify-between gap-4 border-b border-stone-200 px-6 py-4">
-            <div>
-              <h3 className="font-cormorant text-2xl font-semibold text-stone-900">
+          <div className="flex items-start justify-between gap-3 border-b border-stone-200 px-5 sm:px-6 py-3.5 sm:py-4">
+            <div className="min-w-0">
+              <h3 className="font-cormorant text-2xl font-semibold leading-tight text-stone-900">
                 Share Photos, Videos &amp; Files
               </h3>
               <p className="mt-0.5 text-xs text-stone-500">
-                {invitation.couple.partner1.en} &amp; {invitation.couple.partner2.en} — Upload any file directly from your phone or computer.
+                {invitation.couple.partner1.en} &amp; {invitation.couple.partner2.en} — Upload directly from your phone or computer.
               </p>
             </div>
             <button
               type="button"
               onClick={onClose}
               aria-label="Close upload modal"
-              className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-stone-200 text-stone-600 hover:bg-stone-100"
+              className="inline-flex h-11 w-11 sm:h-9 sm:w-9 shrink-0 items-center justify-center rounded-xl sm:rounded-lg border border-stone-200 text-stone-600 hover:bg-stone-100 active:scale-95"
             >
               <X className="h-4 w-4" />
             </button>
           </div>
 
           {/* Mode Tabs */}
-          <div className="flex flex-wrap items-center gap-2 border-b border-stone-200 bg-stone-50 px-6 py-2.5">
+          <div className="grid grid-cols-3 sm:flex sm:flex-wrap items-center gap-1.5 sm:gap-2 border-b border-stone-200 bg-stone-50 px-4 sm:px-6 py-2.5">
             <button
               type="button"
               onClick={() => setTab('upload')}
-              className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition ${
+              className={`inline-flex min-h-[42px] sm:min-h-0 items-center justify-center gap-1.5 rounded-lg sm:rounded-md px-2 sm:px-3 py-1.5 text-xs font-medium transition whitespace-nowrap ${
                 tab === 'upload'
                   ? 'bg-stone-900 text-white'
                   : 'text-stone-600 hover:bg-stone-200/70'
               }`}
             >
-              <Upload className="h-3.5 w-3.5" />
-              <span>Upload Media</span>
+              <Upload className="h-3.5 w-3.5 shrink-0" />
+              <span className="sm:hidden">Media</span>
+              <span className="hidden sm:inline">Upload Media</span>
             </button>
             <button
               type="button"
               onClick={() => setTab('music')}
-              className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition ${
+              className={`inline-flex min-h-[42px] sm:min-h-0 items-center justify-center gap-1.5 rounded-lg sm:rounded-md px-2 sm:px-3 py-1.5 text-xs font-medium transition whitespace-nowrap ${
                 tab === 'music'
                   ? 'bg-stone-900 text-white'
                   : 'text-stone-600 hover:bg-stone-200/70'
               }`}
             >
-              <Music className="h-3.5 w-3.5" />
-              <span>Upload Music</span>
+              <Music className="h-3.5 w-3.5 shrink-0" />
+              <span className="sm:hidden">Music</span>
+              <span className="hidden sm:inline">Upload Music</span>
             </button>
             <button
               type="button"
               onClick={() => setTab('moments')}
-              className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition ${
+              className={`inline-flex min-h-[42px] sm:min-h-0 items-center justify-center gap-1.5 rounded-lg sm:rounded-md px-2 sm:px-3 py-1.5 text-xs font-medium transition whitespace-nowrap ${
                 tab === 'moments'
                   ? 'bg-stone-900 text-white'
                   : 'text-stone-600 hover:bg-stone-200/70'
               }`}
             >
-              <Images className="h-3.5 w-3.5" />
-              <span>Shared Moments ({uploads.length})</span>
+              <Images className="h-3.5 w-3.5 shrink-0" />
+              <span className="sm:hidden">Shared ({uploads.length})</span>
+              <span className="hidden sm:inline">Shared Moments ({uploads.length})</span>
             </button>
           </div>
 
           {/* Content */}
-          <div className="flex-1 overflow-y-auto p-6">
+          <div className="flex-1 overflow-y-auto overscroll-contain p-5 sm:p-6">
             {tab === 'upload' ? (
               <div className="space-y-4">
                 <div className="grid gap-3 sm:grid-cols-2">
@@ -219,7 +225,7 @@ export function GuestUploadModal({
                       value={uploaderName}
                       onChange={(e) => setUploaderName(e.target.value)}
                       placeholder="e.g., Shrestha Family"
-                      className="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 text-sm focus:border-stone-900 focus:outline-none"
+                      className="mt-1 min-h-[44px] sm:min-h-0 w-full rounded-lg border border-stone-300 px-3 py-2 text-base sm:text-sm focus:border-stone-900 focus:outline-none"
                     />
                   </div>
                   <div>
@@ -232,7 +238,7 @@ export function GuestUploadModal({
                       value={caption}
                       onChange={(e) => setCaption(e.target.value)}
                       placeholder="e.g., Best wishes from Patan!"
-                      className="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 text-sm focus:border-stone-900 focus:outline-none"
+                      className="mt-1 min-h-[44px] sm:min-h-0 w-full rounded-lg border border-stone-300 px-3 py-2 text-base sm:text-sm focus:border-stone-900 focus:outline-none"
                     />
                   </div>
                 </div>
@@ -288,7 +294,7 @@ export function GuestUploadModal({
                       value={musicTitle}
                       onChange={(e) => setMusicTitle(e.target.value)}
                       placeholder="e.g., Mangal Dhun or First Dance"
-                      className="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 text-sm focus:border-stone-900 focus:outline-none"
+                      className="mt-1 min-h-[44px] sm:min-h-0 w-full rounded-lg border border-stone-300 px-3 py-2 text-base sm:text-sm focus:border-stone-900 focus:outline-none"
                     />
                   </div>
                   <div>
@@ -301,7 +307,7 @@ export function GuestUploadModal({
                       value={musicArtist}
                       onChange={(e) => setMusicArtist(e.target.value)}
                       placeholder="e.g., Aarav & Prisha"
-                      className="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 text-sm focus:border-stone-900 focus:outline-none"
+                      className="mt-1 min-h-[44px] sm:min-h-0 w-full rounded-lg border border-stone-300 px-3 py-2 text-base sm:text-sm focus:border-stone-900 focus:outline-none"
                     />
                   </div>
                 </div>

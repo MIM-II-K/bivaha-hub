@@ -5,11 +5,12 @@
 -- inside the `invitation-media` bucket (folder: `guest-uploads/`).
 -- =============================================================================
 
-insert into storage.buckets (id, name, public, file_size_limit)
-values ('invitation-media', 'invitation-media', true, 52428800)
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('invitation-media', 'invitation-media', true, 52428800, null)
 on conflict (id) do update
   set public = true,
-      file_size_limit = 52428800;
+      file_size_limit = 52428800,
+      allowed_mime_types = null;
 
 drop policy if exists "Public can view invitation media" on storage.objects;
 create policy "Public can view invitation media"
