@@ -1288,6 +1288,7 @@ export function AdminStudio({ onNavigate }: AdminStudioProps) {
                         savedSlug={invitations.find((i) => i.id === draft.id)?.slug}
                         onChange={setDraft}
                         onOpenLive={(path) => onNavigate(path)}
+                        onOpenQrStudio={() => setActiveTab('share')}
                       />
 
                       <div className="grid gap-4 sm:grid-cols-2">
@@ -2112,6 +2113,7 @@ export function AdminStudio({ onNavigate }: AdminStudioProps) {
                         })
                       }
                       onPublishNow={() => handleStatusChange('published')}
+                      onEditCustomUrl={() => setActiveTab('content')}
                       publishing={saving}
                     />
                   )}

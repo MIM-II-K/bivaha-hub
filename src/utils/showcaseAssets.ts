@@ -23,30 +23,51 @@ export function countInvitationAiDefaultSlots(inv: Invitation): number {
 }
 
 /**
- * Merge Firestore-persisted invitations with bundled showcase demos by slug.
- * Any Firestore document with the same slug overrides the showcase template.
+ * Merge Firestore-persisted invitations with bundled showcase demos by id, slug, or alias.
+ * Any Firestore document matching a showcase demo overrides it without leaving a duplicate
+ * entry when the couple customizes their manual URL slug.
  */
 export function mergeInvitationsWithShowcase(
   firestoreInvitations: Invitation[],
   showcaseInvitations: Invitation[],
 ): Invitation[] {
+  const byId = new Map<string, Invitation>();
   const bySlug = new Map<string, Invitation>();
+  const byAlias = new Map<string, Invitation>();
+
   for (const inv of firestoreInvitations) {
+    byId.set(inv.id, inv);
     bySlug.set(inv.slug, inv);
+    for (const alias of inv.urlAliases ?? []) {
+      const normalized = alias.trim();
+      if (normalized && !byAlias.has(normalized)) {
+        byAlias.set(normalized, inv);
+      }
+    }
   }
 
   const ordered: Invitation[] = [];
+  const includedIds = new Set<string>();
   const includedSlugs = new Set<string>();
 
   for (const demo of showcaseInvitations) {
-    const override = bySlug.get(demo.slug);
-    ordered.push(override ?? demo);
+    const override =
+      byId.get(demo.id) ?? bySlug.get(demo.slug) ?? byAlias.get(demo.slug);
+    const chosen = override ?? demo;
+
+    if (!includedIds.has(chosen.id) && !includedSlugs.has(chosen.slug)) {
+      ordered.push(chosen);
+      includedIds.add(chosen.id);
+      includedSlugs.add(chosen.slug);
+    }
+    includedIds.add(demo.id);
     includedSlugs.add(demo.slug);
   }
 
   for (const inv of firestoreInvitations) {
-    if (!includedSlugs.has(inv.slug)) {
+    if (!includedIds.has(inv.id) && !includedSlugs.has(inv.slug)) {
       ordered.push(inv);
+      includedIds.add(inv.id);
       includedSlugs.add(inv.slug);
     }
   }

@@ -7,6 +7,7 @@ import {
   Globe,
   Link2,
   Plus,
+  QrCode,
   Sparkles,
   X,
 } from 'lucide-react';
@@ -29,6 +30,7 @@ interface CustomUrlSeoCardProps {
   savedSlug?: string;
   onChange: (next: Invitation) => void;
   onOpenLive: (path: string) => void;
+  onOpenQrStudio?: () => void;
 }
 
 export function CustomUrlSeoCard({
@@ -37,6 +39,7 @@ export function CustomUrlSeoCard({
   savedSlug,
   onChange,
   onOpenLive,
+  onOpenQrStudio,
 }: CustomUrlSeoCardProps) {
   const [newAlias, setNewAlias] = useState('');
   const [aliasError, setAliasError] = useState<string | null>(null);
@@ -136,7 +139,17 @@ export function CustomUrlSeoCard({
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {onOpenQrStudio && (
+            <button
+              type="button"
+              onClick={onOpenQrStudio}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#7E1D1B] px-2.5 py-1.5 text-xs font-medium text-white hover:bg-[#641513]"
+            >
+              <QrCode className="h-3.5 w-3.5" />
+              <span>Print QR Card</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={handleCopy}

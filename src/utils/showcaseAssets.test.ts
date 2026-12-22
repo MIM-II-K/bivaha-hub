@@ -128,6 +128,23 @@ test('mergeInvitationsWithShowcase prefers Firestore overrides by slug and appen
   assert.equal(merged[2].slug, 'gamma');
 });
 
+test('mergeInvitationsWithShowcase deduplicates by id and alias when custom slug is renamed', () => {
+  const demoRoyal = makeInv({ id: 'inv-royal-heritage', slug: 'advait-meera-udaipur' });
+  const demoNepali = makeInv({ id: 'inv-nepali-demo', slug: 'aarav-prisha-patan' });
+  const renamedRoyal = makeInv({
+    id: 'inv-royal-heritage',
+    slug: 'advait-meera-wedding',
+    urlAliases: ['advait-meera-udaipur'],
+    ownerId: 'uid-admin',
+  });
+
+  const merged = mergeInvitationsWithShowcase([renamedRoyal], [demoNepali, demoRoyal]);
+  assert.equal(merged.length, 2);
+  const ids = merged.map((m) => m.id);
+  assert.deepEqual(ids, ['inv-nepali-demo', 'inv-royal-heritage']);
+  assert.equal(merged[1].slug, 'advait-meera-wedding');
+});
+
 test('mergeApprovedUploadsIntoGallery appends approved photos/videos, skips files/pending, and deduplicates', () => {
   const baseGallery: GalleryItem[] = [
     {

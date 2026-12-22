@@ -14,6 +14,7 @@ import {
 } from 'firebase/firestore';
 import { SHOWCASE_INVITATIONS } from '../data/showcaseCatalog';
 import { auth, db, handleFirestoreError, OperationType } from '../lib/firebase';
+import { mergeInvitationsWithShowcase } from '../utils/showcaseAssets';
 import type {
   AttendanceStatus,
   GalleryItem,
@@ -238,15 +239,10 @@ export async function listPublishedInvitations(
 ): Promise<{ invitations: Invitation[]; settings: PlatformSettings }> {
   const settings = settingsInput ?? (await fetchPlatformSettings());
   const hiddenSet = new Set(settings.hiddenShowcaseSlugs);
-  const map = new Map<string, Invitation>();
-
-  if (settings.showShowcaseCatalog) {
-    for (const demo of SHOWCASE_INVITATIONS) {
-      if (!hiddenSet.has(demo.slug)) {
-        map.set(demo.slug, demo);
-      }
-    }
-  }
+  const visibleShowcase = settings.showShowcaseCatalog
+    ? SHOWCASE_INVITATIONS.filter((demo) => !hiddenSet.has(demo.slug))
+    : [];
+  const remoteInvitations: Invitation[] = [];
 
   try {
     const q = query(
@@ -260,14 +256,17 @@ export async function listPublishedInvitations(
       const subs = await fetchSubcollections(raw.id);
       const hydrated = deserializeInvitation(raw, subs.events, subs.gallery);
       if (hydrated) {
-        map.set(hydrated.slug, hydrated);
+        remoteInvitations.push(hydrated);
       }
     }
   } catch (err) {
     console.warn('Could not load remote published invitations, serving visible showcase catalog:', err);
   }
 
-  return { invitations: Array.from(map.values()), settings };
+  return {
+    invitations: mergeInvitationsWithShowcase(remoteInvitations, visibleShowcase),
+    settings,
+  };
 }
 
 export async function getPublishedInvitationBySlug(slug: string): Promise<{

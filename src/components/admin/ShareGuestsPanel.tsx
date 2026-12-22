@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Copy, Check, MessageCircle, Plus, QrCode, Trash2 } from 'lucide-react';
-import { QrSharePanel } from '../shared/ShareAndQrModal';
+import { PrintQrStudioCard } from './PrintQrStudioCard';
 import type { GuestLinkEntry, Invitation } from '../../types/invitation';
 import { buildInvitationPath, shouldUseCleanRootUrl } from '../../utils/urlPaths';
 
@@ -9,6 +9,7 @@ interface ShareGuestsPanelProps {
   onUpdateGuestLinks: (nextLinks: GuestLinkEntry[]) => void;
   onOpenGuestQr: (entry: GuestLinkEntry) => void;
   onPublishNow: () => void;
+  onEditCustomUrl?: () => void;
   publishing: boolean;
 }
 
@@ -27,6 +28,7 @@ export function ShareGuestsPanel({
   onUpdateGuestLinks,
   onOpenGuestQr,
   onPublishNow,
+  onEditCustomUrl,
   publishing,
 }: ShareGuestsPanelProps) {
   const [newGuestName, setNewGuestName] = useState('');
@@ -73,20 +75,13 @@ export function ShareGuestsPanel({
   };
 
   return (
-    <div className="space-y-8 p-6">
-      <div>
-        <h3 className="text-sm font-semibold text-stone-900">Invitation Link &amp; Print-Ready QR Code</h3>
-        <p className="mt-1 text-xs text-stone-500">
-          Download high-resolution PNG or vector SVG QR codes for printed cards, or share personalized links directly.
-        </p>
-        <div className="mt-4">
-          <QrSharePanel
-            invitation={invitation}
-            onPublishNow={onPublishNow}
-            publishing={publishing}
-          />
-        </div>
-      </div>
+    <div className="space-y-8 p-4 sm:p-6">
+      <PrintQrStudioCard
+        invitation={invitation}
+        onPublishNow={onPublishNow}
+        onEditCustomUrl={onEditCustomUrl}
+        publishing={publishing}
+      />
 
       <div className="border-t border-stone-200 pt-6">
         <div className="flex flex-wrap items-center justify-between gap-2">
