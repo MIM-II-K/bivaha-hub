@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import { Check, Download, FileText, Film, Images, Music, Upload, X } from 'lucide-react';
+import { Check, Download, FileText, Film, Images, Music, Trash2, Upload, X } from 'lucide-react';
 import {
   createGuestUploadRecord,
+  deleteGuestUploadAsAdmin,
   listGuestUploads,
+  updateGuestUploadAsAdmin,
   type UploadedMediaResult,
 } from '../../services/mediaUpload';
 import type { ActiveLanguage, GalleryItem, Invitation } from '../../types/invitation';
@@ -26,8 +28,11 @@ interface GuestUploadModalProps {
   open: boolean;
   onClose: () => void;
   onUploaded?: (item: GuestUploadItem) => void;
+  onUploadUpdated?: (item: GuestUploadItem) => void;
+  onUploadDeleted?: (uploadId: string) => void;
   defaultUploaderName?: string;
   activeLanguage: ActiveLanguage;
+  canManage?: boolean;
 }
 
 function fileBadgeLabel(item: GuestUploadItem): string {
@@ -41,8 +46,11 @@ export function GuestUploadModal({
   open,
   onClose,
   onUploaded,
-  defaultUploaderName = '',
+  onUploadUpdated,
+  onUploadDeleted,
+  defaultUploaderName = 'The Couple',
   activeLanguage,
+  canManage = false,
 }: GuestUploadModalProps) {
   const [tab, setTab] = useState<'upload' | 'music' | 'moments'>('upload');
   const [selectedPlacement, setSelectedPlacement] =
@@ -53,6 +61,7 @@ export function GuestUploadModal({
   const [musicArtist, setMusicArtist] = useState(defaultUploaderName);
   const [uploads, setUploads] = useState<GuestUploadItem[]>([]);
   const [loadingList, setLoadingList] = useState(false);
+  const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [lastSavedCount, setLastSavedCount] = useState(0);
   const [lastSavedPlacement, setLastSavedPlacement] = useState<UploadPlacement | null>(null);
@@ -73,11 +82,11 @@ export function GuestUploadModal({
     setLastSavedPlacement(null);
     setLastMusicTitle(null);
     setLoadingList(true);
-    listGuestUploads(invitation.id, false)
+    listGuestUploads(invitation.id, canManage)
       .then(setUploads)
       .catch(() => setUploads([]))
       .finally(() => setLoadingList(false));
-  }, [open, invitation.id]);
+  }, [open, invitation.id, canManage]);
 
   useEffect(() => {
     if (!open) return;
@@ -107,7 +116,7 @@ export function GuestUploadModal({
         originalName: result.originalName,
         sizeBytes: result.sizeBytes,
         uploaderName:
-          (mode === 'music' ? musicArtist : uploaderName).trim() || 'Wedding Guest',
+          (mode === 'music' ? musicArtist : uploaderName).trim() || defaultUploaderName || 'The Couple',
         captionEn:
           mode === 'music'
             ? musicTitle.trim() || cleanName || 'Wedding Song'
@@ -124,6 +133,36 @@ export function GuestUploadModal({
       onUploaded?.(saved);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not save uploaded file.');
+    }
+  };
+
+  const handleChangePlacement = async (item: GuestUploadItem, nextPlacement: UploadPlacement) => {
+    setError(null);
+    setBusyId(item.id);
+    try {
+      const updated = await updateGuestUploadAsAdmin(invitation.id, item.id, {
+        placement: nextPlacement,
+      });
+      setUploads((prev) => prev.map((u) => (u.id === item.id ? updated : u)));
+      onUploadUpdated?.(updated);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not update placement.');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleDeleteUpload = async (item: GuestUploadItem) => {
+    setError(null);
+    setBusyId(item.id);
+    try {
+      await deleteGuestUploadAsAdmin(invitation.id, item.id);
+      setUploads((prev) => prev.filter((u) => u.id !== item.id));
+      onUploadDeleted?.(item.id);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not delete file.');
+    } finally {
+      setBusyId(null);
     }
   };
 
@@ -168,10 +207,10 @@ export function GuestUploadModal({
           <div className="flex items-start justify-between gap-3 border-b border-stone-200 px-5 sm:px-6 py-3.5 sm:py-4">
             <div className="min-w-0">
               <h3 className="font-cormorant text-2xl font-semibold leading-tight text-stone-900">
-                Share Photos, Videos &amp; Files
+                Upload Photos, Videos &amp; Music
               </h3>
               <p className="mt-0.5 text-xs text-stone-500">
-                {invitation.couple.partner1.en} &amp; {invitation.couple.partner2.en} — Upload directly from your phone or computer.
+                {invitation.couple.partner1.en} &amp; {invitation.couple.partner2.en} — Only you and the admin can upload or edit media. Guests can only view &amp; RSVP.
               </p>
             </div>
             <button
@@ -299,6 +338,7 @@ export function GuestUploadModal({
                 </fieldset>
 
                 <MediaDropzone
+                  invitationId={invitation.id}
                   allowVideo
                   allowAnyFile
                   multiple
@@ -372,6 +412,7 @@ export function GuestUploadModal({
                 </div>
 
                 <MediaDropzone
+                  invitationId={invitation.id}
                   allowVideo={false}
                   allowAnyFile
                   acceptOverride="audio/*,.mp3,.m4a,.wav,.ogg,.aac,.flac,.weba"
@@ -503,13 +544,15 @@ export function GuestUploadModal({
                   }
 
                   return (
-                    <button
+                    <div
                       key={item.id}
-                      type="button"
-                      onClick={() => setLightboxIndex(previewIdx >= 0 ? previewIdx : 0)}
                       className="group overflow-hidden rounded-lg border border-stone-200 bg-stone-50 text-left transition hover:border-stone-400"
                     >
-                      <div className="relative aspect-[4/3] w-full overflow-hidden bg-stone-900">
+                      <button
+                        type="button"
+                        onClick={() => setLightboxIndex(previewIdx >= 0 ? previewIdx : 0)}
+                        className="relative block aspect-[4/3] w-full overflow-hidden bg-stone-900 text-left"
+                      >
                         {item.mediaType === 'video' ? (
                           <>
                             <video
@@ -534,16 +577,46 @@ export function GuestUploadModal({
                         <span className="absolute left-2 top-2 rounded bg-black/70 px-2 py-0.5 text-[10px] font-medium text-white backdrop-blur-xs">
                           {UPLOAD_PLACEMENT_LABELS[item.placement ?? 'gallery']}
                         </span>
+                      </button>
+                      <div className="space-y-2 p-2.5">
+                        <div>
+                          <p className="truncate text-xs font-semibold text-stone-900">
+                            {item.caption.en || item.originalName || item.uploaderName}
+                          </p>
+                          <p className="mt-0.5 truncate text-[11px] text-stone-500">
+                            By {item.uploaderName}
+                          </p>
+                        </div>
+                        {canManage && (
+                          <div className="flex items-center justify-between gap-2 border-t border-stone-200/80 pt-2">
+                            <select
+                              aria-label={`Change section for ${item.originalName || item.uploaderName}`}
+                              disabled={busyId === item.id}
+                              value={item.placement ?? 'gallery'}
+                              onChange={(e) =>
+                                handleChangePlacement(item, e.target.value as UploadPlacement)
+                              }
+                              className="min-w-0 flex-1 rounded border border-[#7E1D1B]/30 bg-[#FAF3EB] px-2 py-1 text-[11px] font-medium text-[#5C1513]"
+                            >
+                              <option value="hero">{UPLOAD_PLACEMENT_LABELS.hero}</option>
+                              <option value="secondary">{UPLOAD_PLACEMENT_LABELS.secondary}</option>
+                              <option value="gallery">{UPLOAD_PLACEMENT_LABELS.gallery}</option>
+                              <option value="story">{UPLOAD_PLACEMENT_LABELS.story}</option>
+                              <option value="events">{UPLOAD_PLACEMENT_LABELS.events}</option>
+                            </select>
+                            <button
+                              type="button"
+                              disabled={busyId === item.id}
+                              onClick={() => handleDeleteUpload(item)}
+                              aria-label={`Delete ${item.originalName || item.uploaderName}`}
+                              className="inline-flex shrink-0 items-center justify-center rounded border border-rose-200 bg-white p-1.5 text-rose-700 hover:bg-rose-50 disabled:opacity-50"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        )}
                       </div>
-                      <div className="p-2.5">
-                        <p className="truncate text-xs font-semibold text-stone-900">
-                          {item.caption.en || item.originalName || item.uploaderName}
-                        </p>
-                        <p className="mt-0.5 truncate text-[11px] text-stone-500">
-                          By {item.uploaderName}
-                        </p>
-                      </div>
-                    </button>
+                    </div>
                   );
                 })}
               </div>

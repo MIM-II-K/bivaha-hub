@@ -96,7 +96,11 @@ export function GuestUploadsManager({
   const handleReplaceFile = async (item: GuestUploadItem, file: File) => {
     setBusyId(item.id);
     try {
-      const uploaded = await uploadMediaFile(file, { allowVideo: true, allowAnyFile: true });
+      const uploaded = await uploadMediaFile(file, {
+        invitationId,
+        allowVideo: true,
+        allowAnyFile: true,
+      });
       const updated = await updateGuestUploadAsAdmin(invitationId, item.id, {
         url: uploaded.url,
         mediaType: uploaded.mediaType,
@@ -129,7 +133,11 @@ export function GuestUploadsManager({
   const handleAdminCreateUpload = async (file: File) => {
     setCreating(true);
     try {
-      const uploaded = await uploadMediaFile(file, { allowVideo: true, allowAnyFile: true });
+      const uploaded = await uploadMediaFile(file, {
+        invitationId,
+        allowVideo: true,
+        allowAnyFile: true,
+      });
       const cleanName = uploaded.originalName
         .replace(/\.[^.]+$/, '')
         .replace(/[-_]+/g, ' ')

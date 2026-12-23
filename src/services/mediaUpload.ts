@@ -270,13 +270,24 @@ class ApiUnavailableError extends Error {
 async function uploadToExpressApi(
   file: File,
   mime: string,
-  options?: { onProgress?: (percent: number) => void; signal?: AbortSignal },
+  options?: {
+    invitationId?: string;
+    onProgress?: (percent: number) => void;
+    signal?: AbortSignal;
+  },
 ): Promise<UploadedMediaResult> {
+  const authHeaders = await getAdminAuthHeaders();
   return new Promise<UploadedMediaResult>((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open('POST', '/api/uploads', true);
     xhr.setRequestHeader('Content-Type', mime);
     xhr.setRequestHeader('X-File-Name', encodeURIComponent(file.name));
+    if (options?.invitationId) {
+      xhr.setRequestHeader('X-Invitation-Id', options.invitationId);
+    }
+    if (authHeaders.Authorization) {
+      xhr.setRequestHeader('Authorization', authHeaders.Authorization);
+    }
 
     const handleAbort = () => {
       xhr.abort();
@@ -342,6 +353,7 @@ async function uploadToExpressApi(
 export async function uploadMediaFile(
   rawFile: File,
   options?: {
+    invitationId?: string;
     allowVideo?: boolean;
     allowAnyFile?: boolean;
     maxInlineChars?: number;
@@ -504,11 +516,15 @@ export async function createGuestUploadRecord(
 ): Promise<GuestUploadItem> {
   if (!apiBackendMissing) {
     try {
+      const authHeaders = await getAdminAuthHeaders();
       const res = await fetch(
         `/api/invitations/${encodeURIComponent(invitationId)}/guest-uploads`,
         {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: {
+            'Content-Type': 'application/json',
+            ...authHeaders,
+          },
           body: JSON.stringify(input),
         },
       );

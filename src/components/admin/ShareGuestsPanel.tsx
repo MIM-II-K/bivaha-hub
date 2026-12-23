@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Copy, Check, MessageCircle, Plus, QrCode, Trash2 } from 'lucide-react';
+import { CoupleAccessCard } from './CoupleAccessCard';
 import { PrintQrStudioCard } from './PrintQrStudioCard';
 import type { GuestLinkEntry, Invitation } from '../../types/invitation';
 import { buildInvitationPath, shouldUseCleanRootUrl } from '../../utils/urlPaths';
@@ -82,6 +83,8 @@ export function ShareGuestsPanel({
         onEditCustomUrl={onEditCustomUrl}
         publishing={publishing}
       />
+
+      <CoupleAccessCard invitation={invitation} />
 
       <div className="border-t border-stone-200 pt-6">
         <div className="flex flex-wrap items-center justify-between gap-2">

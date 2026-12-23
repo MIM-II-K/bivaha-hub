@@ -277,14 +277,47 @@ service cloud.firestore {
         allow delete: if isValidId(invitationId) && isValidId(itemId) && isAdmin();
       }
 
-      // 4b-ii. Guest & Client Uploads Subcollection
+      // 4b-i. Couple Edit Access (private per-invitation allowlist; admin manages, listed couple reads own config)
+      match /coupleAccess/{configId} {
+        allow get: if isValidId(invitationId) && configId == 'config' && (
+          isAdmin() ||
+          (isVerifiedUser()
+            && existing().enabled == true
+            && request.auth.token.email.lower() in existing().emails)
+        );
+        allow list: if false;
+        allow create, update: if isAdmin()
+          && isValidId(invitationId)
+          && configId == 'config'
+          && incoming().keys().hasAll(['enabled', 'emails', 'updatedAt'])
+          && incoming().keys().hasOnly(['enabled', 'emails', 'updatedAt'])
+          && incoming().enabled is bool
+          && incoming().emails is list
+          && incoming().emails.size() <= 10
+          && (incoming().emails.size() == 0 || incoming().emails[0] is string)
+          && incoming().updatedAt == request.time;
+        allow delete: if isAdmin() && isValidId(invitationId) && configId == 'config';
+      }
+
+      function isCoupleForInvitation(invId) {
+        return isVerifiedUser()
+          && exists(/databases/$(database)/documents/invitations/$(invId)/coupleAccess/config)
+          && get(/databases/$(database)/documents/invitations/$(invId)/coupleAccess/config).data.enabled == true
+          && request.auth.token.email.lower() in get(/databases/$(database)/documents/invitations/$(invId)/coupleAccess/config).data.emails;
+      }
+
+      function isEditorForInvitation(invId) {
+        return isAdmin() || isCoupleForInvitation(invId);
+      }
+
+      // 4b-ii. Couple & Organizer Media Uploads Subcollection (guests are read-only; only admin or authorized couple can modify)
       match /guestUploads/{uploadId} {
         allow get: if isValidId(invitationId) && isValidId(uploadId) && (
-          isAdmin() ||
+          isEditorForInvitation(invitationId) ||
           (isParentPublished(invitationId) && existing().status == 'approved')
         );
         allow list: if isValidId(invitationId) && (
-          isAdmin() ||
+          isEditorForInvitation(invitationId) ||
           (isParentPublished(invitationId) && existing().status == 'approved')
         );
         allow create: if isValidId(invitationId) && isValidId(uploadId)
@@ -292,18 +325,16 @@ service cloud.firestore {
           && incoming().id == uploadId
           && incoming().createdAt == request.time
           && incoming().updatedAt == request.time
-          && (
-            isAdmin() ||
-            (isParentPublished(invitationId) && incoming().status == 'approved')
-          );
+          && isEditorForInvitation(invitationId);
         allow update: if isValidId(invitationId) && isValidId(uploadId)
           && isValidGuestUpload(incoming(), invitationId)
           && incoming().id == existing().id
           && incoming().invitationId == existing().invitationId
           && incoming().createdAt == existing().createdAt
           && incoming().updatedAt == request.time
-          && isAdmin();
-        allow delete: if isValidId(invitationId) && isValidId(uploadId) && isAdmin();
+          && isEditorForInvitation(invitationId);
+        allow delete: if isValidId(invitationId) && isValidId(uploadId)
+          && isEditorForInvitation(invitationId);
       }
 
       // 4c. Private RSVP Subcollection (Strict PII Isolation — sole admin only)

@@ -67,9 +67,10 @@ try {
   // Missing config handled safely in verifyAdminBearer
 }
 
-async function verifyAdminBearer(
+async function verifyEditorBearer(
   req: express.Request,
-): Promise<{ uid: string; email: string } | null> {
+  invitationId?: string,
+): Promise<{ uid: string; email: string; role: 'admin' | 'couple' } | null> {
   const authHeader = req.headers.authorization || '';
   if (!authHeader.startsWith('Bearer ') || !firebaseApiKey) return null;
   const idToken = authHeader.slice(7).trim();
@@ -91,8 +92,38 @@ async function verifyAdminBearer(
     const user = data.users?.[0];
     if (!user?.localId || !user.email || !user.emailVerified) return null;
 
-    if (user.email.toLowerCase() === 'maeyrung@gmail.com') {
-      return { uid: user.localId, email: user.email };
+    const normalizedEmail = user.email.toLowerCase();
+    if (normalizedEmail === 'maeyrung@gmail.com') {
+      return { uid: user.localId, email: normalizedEmail, role: 'admin' };
+    }
+
+    if (!invitationId || !/^[a-zA-Z0-9_-]{2,128}$/.test(invitationId) || !firebaseProjectId) {
+      return null;
+    }
+
+    // Verify couple authorization directly against Firestore using the caller's own verified ID token.
+    // Firestore rules only return coupleAccess/config when enabled == true and caller email is in emails.
+    const dbPath = encodeURIComponent(firebaseDatabaseId || '(default)');
+    const safeInvId = encodeURIComponent(invitationId);
+    const fsResp = await fetch(
+      `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(firebaseProjectId)}/databases/${dbPath}/documents/invitations/${safeInvId}/coupleAccess/config`,
+      {
+        headers: { Authorization: `Bearer ${idToken}` },
+      },
+    );
+    if (!fsResp.ok) return null;
+    const docData = (await fsResp.json()) as {
+      fields?: {
+        enabled?: { booleanValue?: boolean };
+        emails?: { arrayValue?: { values?: Array<{ stringValue?: string }> } };
+      };
+    };
+    const enabled = docData.fields?.enabled?.booleanValue === true;
+    const emails = (docData.fields?.emails?.arrayValue?.values ?? [])
+      .map((v) => (v.stringValue ?? '').trim().toLowerCase())
+      .filter(Boolean);
+    if (enabled && emails.includes(normalizedEmail)) {
+      return { uid: user.localId, email: normalizedEmail, role: 'couple' };
     }
     return null;
   } catch {
@@ -215,8 +246,18 @@ async function startServer() {
     express.static(UPLOADS_DIR, { dotfiles: 'deny', index: false }),
   );
 
-  // Raw streaming binary file upload (accepts all file types up to 50 MB)
-  app.post('/api/uploads', (req, res) => {
+  // Raw streaming binary file upload (restricted to admin or authorized couple; guests cannot upload)
+  app.post('/api/uploads', async (req, res) => {
+    const rawInvId = String(req.headers['x-invitation-id'] || req.query.invitationId || '').trim();
+    const invitationId = /^[a-zA-Z0-9_-]{2,128}$/.test(rawInvId) ? rawInvId : undefined;
+    const editor = await verifyEditorBearer(req, invitationId);
+    if (!editor) {
+      res.status(401).json({
+        error: 'Only the wedding couple or admin can upload photos, videos, or music.',
+      });
+      return;
+    }
+
     const rawFileNameHeader = String(req.headers['x-file-name'] || 'upload');
     let originalName = 'upload';
     try {
@@ -379,17 +420,25 @@ async function startServer() {
       return;
     }
 
-    const admin = await verifyAdminBearer(req);
+    const editor = await verifyEditorBearer(req, invitationId);
     const store = readGuestUploadsStore();
     const list = (store[invitationId] ?? []).slice().sort((a, b) => a.sortOrder - b.sortOrder);
-    const visible = admin ? list : list.filter((item) => item.status === 'approved');
+    const visible = editor ? list : list.filter((item) => item.status === 'approved');
     res.json({ uploads: visible });
   });
 
-  app.post('/api/invitations/:invitationId/guest-uploads', (req, res) => {
+  app.post('/api/invitations/:invitationId/guest-uploads', async (req, res) => {
     const { invitationId } = req.params;
     if (!/^[a-zA-Z0-9_-]{2,128}$/.test(invitationId)) {
       res.status(400).json({ error: 'Invalid invitation identifier.' });
+      return;
+    }
+
+    const editor = await verifyEditorBearer(req, invitationId);
+    if (!editor) {
+      res.status(401).json({
+        error: 'Only the wedding couple or admin can upload media to this invitation.',
+      });
       return;
     }
 
@@ -400,7 +449,9 @@ async function startServer() {
       return;
     }
 
-    const uploaderName = String(body.uploaderName ?? '').trim().slice(0, 80) || 'Wedding Guest';
+    const uploaderName =
+      String(body.uploaderName ?? '').trim().slice(0, 80) ||
+      (editor.role === 'admin' ? 'Admin' : 'The Couple');
     const captionEn = String(body.caption?.en ?? body.captionEn ?? '').trim().slice(0, 240);
     const captionNe = String(body.caption?.ne ?? body.captionNe ?? '').trim().slice(0, 240);
     const mediaType: MediaKind =
@@ -447,13 +498,15 @@ async function startServer() {
   });
 
   app.patch('/api/invitations/:invitationId/guest-uploads/:uploadId', async (req, res) => {
-    const admin = await verifyAdminBearer(req);
-    if (!admin) {
-      res.status(401).json({ error: 'Admin authentication required to edit uploads.' });
+    const { invitationId, uploadId } = req.params;
+    const editor = await verifyEditorBearer(req, invitationId);
+    if (!editor) {
+      res.status(401).json({
+        error: 'Only the wedding couple or admin can edit uploads for this invitation.',
+      });
       return;
     }
 
-    const { invitationId, uploadId } = req.params;
     const store = readGuestUploadsStore();
     const list = store[invitationId] ?? [];
     const idx = list.findIndex((item) => item.id === uploadId);
@@ -528,13 +581,15 @@ async function startServer() {
   });
 
   app.delete('/api/invitations/:invitationId/guest-uploads/:uploadId', async (req, res) => {
-    const admin = await verifyAdminBearer(req);
-    if (!admin) {
-      res.status(401).json({ error: 'Admin authentication required to delete uploads.' });
+    const { invitationId, uploadId } = req.params;
+    const editor = await verifyEditorBearer(req, invitationId);
+    if (!editor) {
+      res.status(401).json({
+        error: 'Only the wedding couple or admin can delete uploads for this invitation.',
+      });
       return;
     }
 
-    const { invitationId, uploadId } = req.params;
     const store = readGuestUploadsStore();
     const list = store[invitationId] ?? [];
     const target = list.find((item) => item.id === uploadId);

@@ -24,6 +24,7 @@ interface UploadQueueItem {
 
 interface MediaDropzoneProps {
   onUploaded: (result: UploadedMediaResult) => Promise<void> | void;
+  invitationId?: string;
   allowVideo?: boolean;
   allowAnyFile?: boolean;
   acceptOverride?: string;
@@ -36,6 +37,7 @@ interface MediaDropzoneProps {
 
 export function MediaDropzone({
   onUploaded,
+  invitationId,
   allowVideo = true,
   allowAnyFile = true,
   acceptOverride,
@@ -104,6 +106,7 @@ export function MediaDropzone({
 
       try {
         const result = await uploadMediaFile(file, {
+          invitationId,
           allowVideo,
           allowAnyFile,
           onProgress: (pct) => {

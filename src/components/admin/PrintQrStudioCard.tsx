@@ -223,7 +223,7 @@ export function PrintQrStudioCard({
             Print Card &amp; QR Code Studio
           </h3>
           <p className="mt-0.5 text-xs text-stone-500">
-            Generate print-ready wedding insert cards or standalone high-resolution QR codes linked directly to the couple&apos;s custom URL.
+            Generate print-ready wedding insert cards or standalone high-resolution QR codes linked directly to the couple&apos;s custom URL. Guests scanning the QR can only view &amp; RSVP — uploads and changes stay locked to the couple and admin.
           </p>
         </div>
         {onEditCustomUrl && (
