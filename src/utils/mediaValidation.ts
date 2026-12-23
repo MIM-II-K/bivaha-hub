@@ -423,6 +423,15 @@ export function detectMagicMediaType(header: Uint8Array): { mediaType: MediaKind
   return null;
 }
 
+export type UploadPlacement =
+  | 'hero'
+  | 'secondary'
+  | 'gallery'
+  | 'story'
+  | 'events'
+  | 'music'
+  | 'file';
+
 export interface GuestUploadItem {
   id: string;
   invitationId: string;
@@ -436,6 +445,7 @@ export interface GuestUploadItem {
     en: string;
     ne: string;
   };
+  placement?: UploadPlacement;
   status: 'approved' | 'pending' | 'hidden';
   sortOrder: number;
   createdAt: string;

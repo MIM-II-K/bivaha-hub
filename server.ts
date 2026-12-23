@@ -16,7 +16,24 @@ import {
   validateMediaFile,
   type GuestUploadItem,
   type MediaKind,
+  type UploadPlacement,
 } from './src/utils/mediaValidation.ts';
+
+const VALID_UPLOAD_PLACEMENTS = new Set<UploadPlacement>([
+  'hero',
+  'secondary',
+  'gallery',
+  'story',
+  'events',
+  'music',
+  'file',
+]);
+
+function sanitizePlacement(value: unknown): UploadPlacement | undefined {
+  return typeof value === 'string' && VALID_UPLOAD_PLACEMENTS.has(value as UploadPlacement)
+    ? (value as UploadPlacement)
+    : undefined;
+}
 import {
   ensureMediaDirs,
   readGuestUploadsStore,
@@ -417,6 +434,7 @@ async function startServer() {
       sizeBytes: Math.max(0, Number(body.sizeBytes ?? 0)),
       uploaderName,
       caption: { en: captionEn, ne: captionNe },
+      ...(sanitizePlacement(body.placement) ? { placement: sanitizePlacement(body.placement) } : {}),
       status: 'approved',
       sortOrder: current.length + 1,
       createdAt: now,
@@ -481,6 +499,10 @@ async function startServer() {
             : existing.caption.ne,
       },
       status: nextStatus,
+      placement:
+        body.placement !== undefined
+          ? (sanitizePlacement(body.placement) ?? existing.placement)
+          : existing.placement,
       sortOrder:
         typeof body.sortOrder === 'number' && Number.isFinite(body.sortOrder)
           ? body.sortOrder

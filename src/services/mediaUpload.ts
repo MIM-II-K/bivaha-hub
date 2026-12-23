@@ -20,7 +20,9 @@ import {
   validateMediaFile,
   type GuestUploadItem,
   type MediaKind,
+  type UploadPlacement,
 } from '../utils/mediaValidation';
+import { isValidUploadPlacement } from '../utils/mediaPlacement';
 
 const SUPABASE_BUCKET =
   (import.meta.env.VITE_SUPABASE_STORAGE_BUCKET as string | undefined)?.trim() || 'invitation-media';
@@ -440,6 +442,7 @@ function mapFirestoreGuestUpload(id: string, data: Record<string, unknown>): Gue
       en: String(data.captionEn ?? ''),
       ne: String(data.captionNe ?? ''),
     },
+    ...(isValidUploadPlacement(data.placement) ? { placement: data.placement } : {}),
     status:
       data.status === 'pending' || data.status === 'hidden' ? data.status : 'approved',
     sortOrder: Number(data.sortOrder ?? 0),
@@ -496,6 +499,7 @@ export async function createGuestUploadRecord(
     uploaderName: string;
     captionEn?: string;
     captionNe?: string;
+    placement?: UploadPlacement;
   },
 ): Promise<GuestUploadItem> {
   if (!apiBackendMissing) {
@@ -538,6 +542,7 @@ export async function createGuestUploadRecord(
     uploaderName: (input.uploaderName || 'Wedding Guest').trim().slice(0, 80) || 'Wedding Guest',
     captionEn: (input.captionEn || '').trim().slice(0, 240),
     captionNe: (input.captionNe || '').trim().slice(0, 240),
+    ...(isValidUploadPlacement(input.placement) ? { placement: input.placement } : {}),
     status: 'approved' as const,
     sortOrder: Math.max(1, Math.floor(Date.now() / 1000) % 100000),
     createdAt: serverTimestamp(),
@@ -555,6 +560,7 @@ export async function createGuestUploadRecord(
     sizeBytes: payload.sizeBytes,
     uploaderName: payload.uploaderName,
     caption: { en: payload.captionEn, ne: payload.captionNe },
+    ...(isValidUploadPlacement(input.placement) ? { placement: input.placement } : {}),
     status: 'approved',
     sortOrder: payload.sortOrder,
     createdAt: nowIso,
@@ -573,6 +579,7 @@ export async function updateGuestUploadAsAdmin(
     sizeBytes: number;
     uploaderName: string;
     caption: { en: string; ne: string };
+    placement: UploadPlacement;
     status: 'approved' | 'pending' | 'hidden';
     sortOrder: number;
   }>,
@@ -618,6 +625,7 @@ export async function updateGuestUploadAsAdmin(
   if (patch.uploaderName !== undefined) updates.uploaderName = patch.uploaderName.trim().slice(0, 80);
   if (patch.caption?.en !== undefined) updates.captionEn = patch.caption.en.trim().slice(0, 240);
   if (patch.caption?.ne !== undefined) updates.captionNe = patch.caption.ne.trim().slice(0, 240);
+  if (isValidUploadPlacement(patch.placement)) updates.placement = patch.placement;
   if (patch.status !== undefined) updates.status = patch.status;
   if (patch.sortOrder !== undefined) updates.sortOrder = patch.sortOrder;
 

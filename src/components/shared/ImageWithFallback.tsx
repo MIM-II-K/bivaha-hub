@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { isVideoMediaUrl } from '../../utils/mediaPlacement';
 
 interface ImageWithFallbackProps {
   src: string;
@@ -16,6 +17,10 @@ export function ImageWithFallback({
   eager = false,
 }: ImageWithFallbackProps) {
   const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    setFailed(false);
+  }, [src]);
 
   if (!src || failed) {
     return (
@@ -37,6 +42,22 @@ export function ImageWithFallback({
         </svg>
         <span className="text-xs tracking-wide">{fallbackLabel || alt}</span>
       </div>
+    );
+  }
+
+  if (isVideoMediaUrl(src)) {
+    return (
+      <video
+        src={src}
+        autoPlay
+        muted
+        loop
+        playsInline
+        preload={eager ? 'auto' : 'metadata'}
+        aria-label={alt}
+        onError={() => setFailed(true)}
+        className={className}
+      />
     );
   }
 

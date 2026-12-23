@@ -99,6 +99,7 @@ export function mergeApprovedUploadsIntoGallery(
 
   for (const upload of uploads) {
     if (upload.status !== 'approved') continue;
+    if (upload.placement === 'hero' || upload.placement === 'secondary') continue;
     const isPreviewableVideo = upload.mediaType === 'video';
     const isPreviewableImage =
       upload.mediaType === 'image' && isBrowserRenderableImageUrl(upload.url);

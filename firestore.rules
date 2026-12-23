@@ -178,7 +178,7 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'id', 'invitationId', 'url', 'mediaType', 'mimeType',
           'originalName', 'sizeBytes', 'uploaderName', 'captionEn',
-          'captionNe', 'status', 'sortOrder', 'createdAt', 'updatedAt'
+          'captionNe', 'placement', 'status', 'sortOrder', 'createdAt', 'updatedAt'
         ])
         && isValidId(data.id)
         && data.invitationId == invitationId
@@ -190,6 +190,7 @@ service cloud.firestore {
         && data.uploaderName is string && data.uploaderName.size() >= 1 && data.uploaderName.size() <= 80
         && (!('captionEn' in data) || (data.captionEn is string && data.captionEn.size() <= 240))
         && (!('captionNe' in data) || (data.captionNe is string && data.captionNe.size() <= 240))
+        && (!('placement' in data) || data.placement in ['hero', 'secondary', 'gallery', 'story', 'events', 'music', 'file'])
         && data.status in ['approved', 'pending', 'hidden']
         && data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 100000
         && data.createdAt is timestamp

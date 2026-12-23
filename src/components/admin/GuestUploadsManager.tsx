@@ -24,7 +24,9 @@ import {
   isAudioUpload,
   isBrowserRenderableImageUrl,
   type GuestUploadItem,
+  type UploadPlacement,
 } from '../../utils/mediaValidation';
+import { UPLOAD_PLACEMENT_LABELS } from '../../utils/mediaPlacement';
 
 interface GuestUploadsManagerProps {
   invitationId: string;
@@ -77,7 +79,7 @@ export function GuestUploadsManager({
 
   const handleSaveItem = async (
     item: GuestUploadItem,
-    patch: Partial<Pick<GuestUploadItem, 'uploaderName' | 'caption' | 'status'>>,
+    patch: Partial<Pick<GuestUploadItem, 'uploaderName' | 'caption' | 'status' | 'placement'>>,
   ) => {
     setBusyId(item.id);
     try {
@@ -279,23 +281,44 @@ export function GuestUploadsManager({
                   )}
                 </div>
 
-                <div className="flex items-center justify-between gap-2 text-[11px] text-stone-500">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-stone-500">
                   <span>{formatFileSize(item.sizeBytes)}</span>
-                  <select
-                    aria-label={`Visibility status for upload by ${item.uploaderName}`}
-                    disabled={busyId === item.id}
-                    value={item.status}
-                    onChange={(e) =>
-                      handleSaveItem(item, {
-                        status: e.target.value as GuestUploadItem['status'],
-                      })
-                    }
-                    className="rounded border border-stone-300 bg-white px-1.5 py-0.5 text-[11px] font-medium text-stone-800"
-                  >
-                    <option value="approved">Approved (Live)</option>
-                    <option value="pending">Pending Review</option>
-                    <option value="hidden">Hidden</option>
-                  </select>
+                  <div className="flex items-center gap-1.5">
+                    {!isAudio && isPreviewable && (
+                      <select
+                        aria-label={`Page section for upload by ${item.uploaderName}`}
+                        disabled={busyId === item.id}
+                        value={item.placement ?? 'gallery'}
+                        onChange={(e) =>
+                          handleSaveItem(item, {
+                            placement: e.target.value as UploadPlacement,
+                          })
+                        }
+                        className="rounded border border-[#7E1D1B]/30 bg-[#FAF3EB] px-1.5 py-0.5 text-[11px] font-medium text-[#5C1513]"
+                      >
+                        <option value="hero">{UPLOAD_PLACEMENT_LABELS.hero}</option>
+                        <option value="secondary">{UPLOAD_PLACEMENT_LABELS.secondary}</option>
+                        <option value="gallery">{UPLOAD_PLACEMENT_LABELS.gallery}</option>
+                        <option value="story">{UPLOAD_PLACEMENT_LABELS.story}</option>
+                        <option value="events">{UPLOAD_PLACEMENT_LABELS.events}</option>
+                      </select>
+                    )}
+                    <select
+                      aria-label={`Visibility status for upload by ${item.uploaderName}`}
+                      disabled={busyId === item.id}
+                      value={item.status}
+                      onChange={(e) =>
+                        handleSaveItem(item, {
+                          status: e.target.value as GuestUploadItem['status'],
+                        })
+                      }
+                      className="rounded border border-stone-300 bg-white px-1.5 py-0.5 text-[11px] font-medium text-stone-800"
+                    >
+                      <option value="approved">Approved (Live)</option>
+                      <option value="pending">Pending Review</option>
+                      <option value="hidden">Hidden</option>
+                    </select>
+                  </div>
                 </div>
 
                 <input

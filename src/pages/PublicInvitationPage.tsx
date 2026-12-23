@@ -20,6 +20,7 @@ import type {
 } from '../types/invitation';
 import { SHOWCASE_INVITATIONS } from '../data/showcaseCatalog';
 import type { GuestUploadItem } from '../utils/mediaValidation';
+import { resolveEffectiveHeroMedia } from '../utils/mediaPlacement';
 import { resolveEffectiveInvitation, resolveEffectiveMusic } from '../utils/hostingExpiry';
 import { mergeApprovedUploadsIntoGallery } from '../utils/showcaseAssets';
 import {
@@ -176,16 +177,21 @@ export function PublicInvitationPage({ slug, onNavigate }: PublicInvitationPageP
     );
     if (wasResetToDefault) return baseInv;
 
+    const mergedHero = resolveEffectiveHeroMedia(baseInv.hero, guestUploads);
     const mergedGallery = mergeApprovedUploadsIntoGallery(
       baseInv.gallery,
       guestUploads,
       baseInv.id,
     );
     const mergedMusic = resolveEffectiveMusic(baseInv.music, guestUploads);
-    if (mergedGallery === baseInv.gallery && mergedMusic === baseInv.music) {
+    if (
+      mergedHero === baseInv.hero &&
+      mergedGallery === baseInv.gallery &&
+      mergedMusic === baseInv.music
+    ) {
       return baseInv;
     }
-    return { ...baseInv, gallery: mergedGallery, music: mergedMusic };
+    return { ...baseInv, hero: mergedHero, gallery: mergedGallery, music: mergedMusic };
   }, [invitation, guestUploads]);
 
   if (loading) {
